@@ -552,3 +552,46 @@ test("Verifier falls back to OpenAlex for reports/preprints without Crossref DOI
   assert.equal(verdict.ok, true);
   assert.equal(verdict.source, "OpenAlex-Titelsuche");
 });
+
+test("ReferenceParser handles unnumbered multi-line APA 7 PDFs without blank lines (Zeitschrift für Psychologie)", () => {
+  const apaPdf = `
+References
+References marked with * were included in the meta-analysis.
+*Barlas, Z. (2019). When robots tell you what to do: Sense of agency
+in human-and robot-guided actions. Consciousness and Cogni-
+tion, 75, Article 102819. https://doi.org/10.1016/j.concog.
+2019.102819
+*Churamani, N., Anton, P., Brügger, M., Fließwasser, E., Hummel,
+T., Mayer, J., Mustafa, W., Navarro-
+Guerrero, N., & Wermter, S.
+(2017). The impact of personalisation on human-robot interac-
+tion in learning scenarios. https://doi.org/10.1145/
+3125739.3125756
+Zeitschrift für Psychologie (2022), 230(1), 33–46
+42 M. Mara et al., Uncanny Valley Meta-Analysis
+Döring, N., Mohseni, M. R., & Walter, R. (2020). Design, use, and
+effects of sex dolls and sex robots: Scoping review. https://doi.
+org/10.2196/18551
+*Lehmann, H., Rojik, A., & Hoffmann, M. (2020, September).
+Should a small robot have a small personal space? https://arxiv.org/abs/2009.01818
+Van den Noortgate, W., López-López, J. A., & Sánchez-Meca, J. (2013).
+Three-level meta-analysis of dependent effect sizes. https://doi.org/10.3758/s13428-012-0261-6
+History
+Received February 24, 2021
+`;
+
+  const entries = ReferenceParser.parse(apaPdf);
+  assert.equal(entries.length, 5);
+  assert.equal(entries[0].firstAuthor, "Barlas");
+  assert.equal(entries[0].doi, "10.1016/j.concog.2019.102819");
+  assert.equal(entries[1].firstAuthor, "Churamani");
+  assert.equal(entries[1].year, 2017);
+  assert.equal(entries[1].doi, "10.1145/3125739.3125756");
+  assert.equal(entries[2].firstAuthor, "Döring");
+  assert.equal(entries[2].doi, "10.2196/18551");
+  assert.equal(entries[3].firstAuthor, "Lehmann");
+  assert.equal(entries[3].year, 2020);
+  assert.equal(entries[3].arxivId, "2009.01818");
+  assert.equal(entries[4].firstAuthor, "Noortgate");
+  assert.equal(entries[4].doi, "10.3758/s13428-012-0261-6");
+});
