@@ -332,7 +332,13 @@
       display: grid;
       grid-template-columns: 360px 1fr;
       gap: 18px;
-      align-items: start;
+      align-items: stretch;
+    }
+
+    .output-grid > .card {
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 0;
     }
 
     @media (max-width: 900px) {
@@ -344,6 +350,7 @@
     pre#plainOutput {
       margin: 0;
       padding: 14px;
+      flex: 1;
       min-height: 200px;
       max-height: 600px;
       overflow: auto;
@@ -498,7 +505,7 @@
           Prüft Literaturverzeichnisse gegen Semantic Scholar, Crossref, DataCite &amp; OpenAlex (Titel, Jahr &amp; Erstautor).
         </p>
       </div>
-      <span class="badge-version">v1.6.1</span>
+      <span class="badge-version">v1.6.2</span>
     </header>
 
     <section class="card">
