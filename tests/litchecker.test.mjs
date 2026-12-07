@@ -500,3 +500,55 @@ test("Netlify Function s2-proxy validates methods and query parameters", async (
   const missingQueryResp = await handler(new Request("https://example.netlify.app/api/s2/search"));
   assert.equal(missingQueryResp.status, 400);
 });
+
+test("Verifier falls back to OpenAlex for reports/preprints without Crossref DOI (e.g. Bommasani 2021)", async () => {
+  const mockFetch = async (url) => {
+    if (url.includes("api.semanticscholar.org")) {
+      return { status: 429, headers: new Map(), json: async () => ({}) };
+    }
+    if (url.includes("api.crossref.org")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          message: {
+            items: [
+              {
+                title: ["Ecosystem Graphs: The Social Footprint of Foundation Models"],
+                issued: { "date-parts": [[2023]] },
+                author: [{ given: "Rishi", family: "Bommasani" }],
+              },
+            ],
+          },
+        }),
+      };
+    }
+    if (url.includes("api.openalex.org/works")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          results: [
+            {
+              title: "On the Opportunities and Risks of Foundation Models",
+              publication_year: 2021,
+              authorships: [{ author: { display_name: "Rishi Bommasani" } }],
+            },
+          ],
+        }),
+      };
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async () => {};
+
+  const [entry] = ReferenceParser.parse(
+    "20. Bommasani R, Hudson DA, Adeli E, Altman R, Arora S, Arx S von et al. On the Opportunities and Risks of Foundation Models. Stanford, CA, USA: Center for Research on Foundation Models (CRFM), Stanford University; 2021. Verfügbar unter: https://crfm.stanford.edu/report.html."
+  );
+
+  const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(verdict.ok, true);
+  assert.equal(verdict.source, "OpenAlex-Titelsuche");
+});

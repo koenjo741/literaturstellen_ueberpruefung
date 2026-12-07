@@ -1,7 +1,7 @@
 {
   "name": "literaturstellen-ueberpruefung",
-  "version": "1.5.0",
-  "description": "Web-Tool zur Überprüfung wissenschaftlicher Literaturverzeichnisse gegen Semantic Scholar, Crossref und DataCite.",
+  "version": "1.6.0",
+  "description": "Web-Tool zur Überprüfung wissenschaftlicher Literaturverzeichnisse gegen Semantic Scholar, Crossref, DataCite und OpenAlex.",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs"

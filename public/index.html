@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Literaturstellen-Prüfer (Semantic Scholar &amp; Crossref)</title>
+  <title>Literaturstellen-Prüfer (Semantic Scholar, Crossref &amp; OpenAlex)</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -486,10 +486,10 @@
       <div>
         <h1>Literaturstellen-Prüfer</h1>
         <p class="subtitle">
-          Prüft Literaturverzeichnisse gegen die Semantic Scholar API (mit Crossref-Gegenprüfung auf Titel, Jahr &amp; Erstautor).
+          Prüft Literaturverzeichnisse gegen Semantic Scholar, Crossref, DataCite &amp; OpenAlex (Titel, Jahr &amp; Erstautor).
         </p>
       </div>
-      <span class="badge-version">v1.5.0</span>
+      <span class="badge-version">v1.6.0</span>
     </header>
 
     <section class="card">
@@ -524,7 +524,7 @@
           <div class="setting-item">
             <label class="checkbox-row">
               <input id="crossrefFallbackInput" type="checkbox" checked />
-              <span>Crossref als Gegenprüfung / Fallback nutzen</span>
+              <span>Crossref / DataCite / OpenAlex als Fallback nutzen</span>
             </label>
           </div>
         </div>
@@ -604,6 +604,7 @@
         S2_FIELDS: "paperId,title,year,externalIds,authors",
         CROSSREF_URL: "https://api.crossref.org/works",
         DATACITE_URL: "https://api.datacite.org/dois",
+        OPENALEX_URL: "https://api.openalex.org/works",
         DEFAULT_TITLE_THRESHOLD: 0.85,
         YEAR_TOLERANCE: 1,
         S2_GAP_WITH_KEY_MS: 1500,
@@ -611,6 +612,7 @@
         S2_COOLDOWN_MS: 30000,
         CROSSREF_GAP_MS: 250,
         DATACITE_GAP_MS: 250,
+        OPENALEX_GAP_MS: 200,
       });
 
       const CHAR_TRANSLIT = Object.freeze({
@@ -1172,6 +1174,23 @@
           };
         },
 
+        candidateFromOpenAlex(work) {
+          if (!work || !work.title) return null;
+          const title = TextUtils.cleanMarkup(work.title);
+          if (!title) return null;
+          const years = new Set();
+          if (work.publication_year) years.add(Number(work.publication_year));
+          const authors = (work.authorships || [])
+            .map((a) => (a && a.author && a.author.display_name) || a.raw_author_name || "")
+            .filter(Boolean);
+          return {
+            source: "OpenAlex",
+            titles: [title],
+            years,
+            authors,
+          };
+        },
+
         bestByTitle(entry, candidates, threshold = CONFIG.DEFAULT_TITLE_THRESHOLD) {
           const usable = (candidates || []).filter((c) => c && c.titles && c.titles.length > 0);
           if (usable.length === 0 || !entry.title) return null;
@@ -1279,7 +1298,7 @@
               ? useS2Proxy
               : typeof global.location !== "undefined" && /^https?:$/i.test(global.location.protocol);
           this.keyRejected = false;
-          this.lastRequestAt = { s2: 0, crossref: 0, datacite: 0 };
+          this.lastRequestAt = { s2: 0, crossref: 0, datacite: 0, openalex: 0 };
           this.s2Consecutive429 = 0;
           this.s2CooldownUntil = 0;
           this.cache = new Map();
@@ -1335,7 +1354,9 @@
                   : CONFIG.S2_GAP_NO_KEY_MS
                 : bucket === "datacite"
                   ? CONFIG.DATACITE_GAP_MS
-                  : CONFIG.CROSSREF_GAP_MS;
+                  : bucket === "openalex"
+                    ? CONFIG.OPENALEX_GAP_MS
+                    : CONFIG.CROSSREF_GAP_MS;
 
             await this.throttle(bucket, gap, signal);
 
@@ -1479,6 +1500,24 @@
           const data = await this.fetchJson(url, { bucket: "datacite", signal });
           return data ? Evaluator.candidateFromDataCite(data) : null;
         }
+
+        async lookupOpenAlexByDoi(doi, signal) {
+          const url = `${CONFIG.OPENALEX_URL}/https://doi.org/${encodeURIComponent(doi)}?select=id,title,publication_year,authorships`;
+          const data = await this.fetchJson(url, { bucket: "openalex", signal });
+          return data ? Evaluator.candidateFromOpenAlex(data) : null;
+        }
+
+        async lookupOpenAlexByTitle(entry, signal) {
+          if (!entry.title) return null;
+          const params = new URLSearchParams();
+          params.set("search", entry.title.slice(0, 300));
+          params.set("per-page", "8");
+          params.set("select", "id,title,publication_year,authorships");
+          const url = `${CONFIG.OPENALEX_URL}?${params.toString()}`;
+          const data = await this.fetchJson(url, { bucket: "openalex", signal });
+          const results = data && Array.isArray(data.results) ? data.results : [];
+          return Evaluator.bestByTitle(entry, results.map((w) => Evaluator.candidateFromOpenAlex(w)));
+        }
       }
 
       const Verifier = {
@@ -1510,7 +1549,7 @@
             if (ok) return ok;
           }
 
-          // 2) Gegenprüfung / Fallback: Crossref (DOI) & DataCite (z. B. arXiv 10.48550/..., Zenodo)
+          // 2) Gegenprüfung / Fallback: Crossref -> DataCite -> OpenAlex (DOI)
           if (useCrossrefFallback && entry.doi) {
             const okCr = await trySource("Crossref", () => client.lookupCrossrefByDoi(entry.doi, signal));
             if (okCr) return okCr;
@@ -1519,10 +1558,13 @@
             if (!lastAttempt || lastAttempt.status === "nicht_gefunden" || lastAttempt.status === "fehler") {
               const okDc = await trySource("DataCite", () => client.lookupDataCiteByDoi(entry.doi, signal));
               if (okDc) return okDc;
+
+              const okOa = await trySource("OpenAlex", () => client.lookupOpenAlexByDoi(entry.doi, signal));
+              if (okOa) return okOa;
             }
           }
 
-          // 3) Ohne DOI/arXiv-ID: Titelsuche (S2 -> Crossref)
+          // 3) Ohne DOI/arXiv-ID: Titelsuche (S2 -> Crossref -> OpenAlex für arXiv/NeurIPS/Reports/TMLR)
           if (!entry.s2Id && entry.title) {
             const okS2 = await trySource("S2-Titelsuche", () => client.lookupS2ByTitle(entry, signal));
             if (okS2) return okS2;
@@ -1530,13 +1572,19 @@
             if (useCrossrefFallback) {
               const okCr = await trySource("Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal));
               if (okCr) return okCr;
+
+              const okOa = await trySource("OpenAlex-Titelsuche", () => client.lookupOpenAlexByTitle(entry, signal));
+              if (okOa) return okOa;
             }
           }
 
-          // 4) arXiv / PMC ohne S2-/DataCite-Treffer: Crossref-Titelsuche als Fallback
+          // 4) arXiv / PMC ohne S2-/DataCite-Treffer: Crossref- & OpenAlex-Titelsuche als Fallback
           if (!entry.doi && (entry.arxivId || entry.pmcId) && useCrossrefFallback && entry.title) {
             const okCr = await trySource("Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal));
             if (okCr) return okCr;
+
+            const okOa = await trySource("OpenAlex-Titelsuche", () => client.lookupOpenAlexByTitle(entry, signal));
+            if (okOa) return okOa;
           }
 
           // Aussagekräftigsten Fehler-/Verdachtsstatus bestimmen
