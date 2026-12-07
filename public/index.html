@@ -1,14 +1,58 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Literaturstellen-Prüfer (Semantic Scholar, Crossref &amp; OpenAlex)</title>
+  <script>
+    try {
+      if (localStorage.getItem("litchecker_theme") === "light") {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    } catch (_) {}
+  </script>
   <style>
-    :root {
+    :root,
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #162033;
+      --input-focus-bg: #1a263d;
+      --border: #243047;
+      --border-strong: #334155;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --accent-border: rgba(96, 165, 250, 0.35);
+      --ok: #a2f2c0;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --ok-border: rgba(74, 222, 128, 0.38);
+      --warn: #ff5c5c;
+      --warn-bg: rgba(239, 68, 68, 0.16);
+      --warn-border: rgba(248, 113, 113, 0.42);
+      --warn-card-bg: rgba(239, 68, 68, 0.08);
+      --info: #38bdf8;
+      --info-bg: rgba(56, 189, 248, 0.14);
+      --pill-source-bg: #1e293b;
+      --pill-source-text: #cbd5e1;
+      --progress-bg: #1e293b;
+      --output-bg: #060b16;
+      --output-border: #1e293b;
+      --radius: 10px;
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.22);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    [data-theme="light"] {
+      color-scheme: light;
       --bg: #f4f6f9;
       --surface: #ffffff;
       --surface-alt: #f8fafc;
+      --input-focus-bg: #ffffff;
       --border: #dce2ec;
       --border-strong: #c2ccd9;
       --text: #162032;
@@ -16,18 +60,22 @@
       --accent: #1d4ed8;
       --accent-hover: #1e40af;
       --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
       --ok: #15803d;
       --ok-bg: #dcfce7;
       --ok-border: #86efac;
       --warn: #b91c1c;
       --warn-bg: #fee2e2;
       --warn-border: #fca5a5;
+      --warn-card-bg: #fff8f8;
       --info: #0369a1;
       --info-bg: #e0f2fe;
-      --radius: 10px;
+      --pill-source-bg: #e2e8f0;
+      --pill-source-text: #334155;
+      --progress-bg: #e2e8f0;
+      --output-bg: #0f172a;
+      --output-border: transparent;
       --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.04);
-      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     }
 
     * {
@@ -70,14 +118,39 @@
       font-size: 0.94rem;
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
     .badge-version {
       font-family: var(--font-mono);
       font-size: 0.78rem;
       color: var(--accent);
       background: var(--accent-soft);
-      border: 1px solid #bfdbfe;
-      padding: 3px 9px;
+      border: 1px solid var(--accent-border);
+      padding: 4px 10px;
       border-radius: 999px;
+    }
+
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow);
+    }
+
+    .theme-toggle:hover {
+      background: var(--surface-alt);
+      border-color: var(--accent);
     }
 
     .card {
@@ -130,8 +203,8 @@
     textarea#inputRefs:focus {
       outline: none;
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
-      background: #ffffff;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+      background: var(--input-focus-bg);
     }
 
     .toolbar {
@@ -233,6 +306,8 @@
       padding: 7px 10px;
       border: 1px solid var(--border-strong);
       border-radius: 6px;
+      background: var(--surface-alt);
+      color: var(--text);
       font-family: var(--font-mono);
       font-size: 0.82rem;
     }
@@ -265,7 +340,7 @@
     .progress-bar-bg {
       width: 100%;
       height: 10px;
-      background: #e2e8f0;
+      background: var(--progress-bg);
       border-radius: 999px;
       overflow: hidden;
     }
@@ -354,7 +429,8 @@
       min-height: 200px;
       max-height: 600px;
       overflow: auto;
-      background: #0f172a;
+      background: var(--output-bg);
+      border: 1px solid var(--output-border);
       color: #f1f5f9;
       border-radius: 8px;
       font-family: var(--font-mono);
@@ -415,7 +491,7 @@
 
     .detail-item.status-warn {
       border-left: 4px solid var(--warn);
-      background: #fff8f8;
+      background: var(--warn-card-bg);
     }
 
     .detail-top {
@@ -453,8 +529,8 @@
     }
 
     .pill-source {
-      background: #e2e8f0;
-      color: #334155;
+      background: var(--pill-source-bg);
+      color: var(--pill-source-text);
       font-weight: 600;
     }
 
@@ -505,7 +581,12 @@
           Prüft Literaturverzeichnisse gegen Semantic Scholar, Crossref, DataCite &amp; OpenAlex (Titel, Jahr &amp; Erstautor).
         </p>
       </div>
-      <span class="badge-version">v1.6.2</span>
+      <div class="header-actions">
+        <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
+          ☀ Hell
+        </button>
+        <span class="badge-version">v1.7.0</span>
+      </div>
     </header>
 
     <section class="card">
@@ -1654,6 +1735,7 @@
       ].join("\n");
 
       const dom = {
+        themeToggle: document.getElementById("themeToggle"),
         inputRefs: document.getElementById("inputRefs"),
         btnVerify: document.getElementById("btnVerify"),
         btnCancel: document.getElementById("btnCancel"),
@@ -1927,6 +2009,23 @@
           }
         }
       }
+
+      function applyTheme(theme) {
+        const isLight = theme === "light";
+        document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
+        dom.themeToggle.textContent = isLight ? "🌙 Dunkel" : "☀ Hell";
+        dom.themeToggle.setAttribute("aria-pressed", String(!isLight));
+        try {
+          localStorage.setItem("litchecker_theme", isLight ? "light" : "dark");
+        } catch (_) {}
+      }
+
+      applyTheme(document.documentElement.getAttribute("data-theme") || "dark");
+
+      dom.themeToggle.addEventListener("click", () => {
+        const current = document.documentElement.getAttribute("data-theme") || "dark";
+        applyTheme(current === "dark" ? "light" : "dark");
+      });
 
       dom.inputRefs.addEventListener("input", updateParsedCount);
       dom.btnVerify.addEventListener("click", runVerification);
