@@ -742,3 +742,36 @@ Publisher’s Note Springer Nature remains neutral with regard to jurisdictional
   assert.ok(!springerEntries[0].raw.includes("original article"));
   assert.ok(!springerEntries[0].raw.includes("Springer Nature"));
 });
+
+test("ReferenceParser & Verifier resolve PubMed PMID (including wrapped PMID lines) via S2 / OpenAlex", async () => {
+  const pmidText = `25. McCrum-Gardner E. Which is the correct statistical test to use? Br J Oral Maxillofac Surg. 2008;46(1):38-41. PubMed PMID:
+17961892.`;
+  const [entry] = ReferenceParser.parse(pmidText);
+  assert.equal(entry.num, 25);
+  assert.equal(entry.pmid, "17961892");
+  assert.equal(entry.s2Id, "PMID:17961892");
+
+  const mockFetch = async (url) => {
+    if (url.includes("api.semanticscholar.org")) {
+      return { status: 429, headers: new Map(), json: async () => ({}) };
+    }
+    if (url.includes("api.openalex.org/works/pmid:17961892")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          title: "Which is the correct statistical test to use?",
+          publication_year: 2008,
+          authorships: [{ author: { display_name: "Evie McCrum-Gardner" } }],
+        }),
+      };
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async () => {};
+  const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(verdict.ok, true);
+  assert.equal(verdict.source, "OpenAlex (PMID)");
+});

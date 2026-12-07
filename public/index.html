@@ -585,7 +585,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.12.1</span>
+        <span class="badge-version">v1.13.0</span>
       </div>
     </header>
 
@@ -829,6 +829,7 @@
         DOI_RE: /(?:\bdoi:\s*|https?:\/\/(?:dx\.)?doi\.org\/|\b)(10\.\d{4,9}\/[^\s,;]+)/i,
         ARXIV_RE: /(?:arxiv\.org\/(?:abs|pdf)\/|arXiv:\s*|10\.48550\/arxiv\.)(\d{4}\.\d{4,5})(?:v\d+)?/i,
         PMC_RE: /(?:pmc\/articles\/|\b)(PMC\d{5,9})\b/i,
+        PMID_RE: /\bPMID:\s*(\d{5,9})\b/i,
         URL_RE: /(https?:\/\/[^\s,;)<>]+)/i,
         YEAR_RE: /\b(19\d{2}|20\d{2})\b/,
         APA_YEAR_RE: /\(((?:19|20)\d{2})[a-z]?(?:\/\d{4}|,\s*[A-Za-z]+(?:\s+\d{1,2})?)?\)\.\s+/,
@@ -1342,10 +1343,12 @@
             const doiMatch = text.match(this.DOI_RE);
             const arxivMatch = text.match(this.ARXIV_RE);
             const pmcMatch = text.match(this.PMC_RE);
+            const pmidMatch = text.match(this.PMID_RE);
             const urlMatch = text.match(this.URL_RE);
             const doi = doiMatch ? this.cleanDoi(doiMatch[1]) : null;
             const arxivId = arxivMatch ? arxivMatch[1] : null;
             const pmcId = pmcMatch ? pmcMatch[1].toUpperCase() : null;
+            const pmid = pmidMatch ? pmidMatch[1] : null;
             const url = urlMatch ? this.cleanUrl(urlMatch[1]) : null;
             const s2Id = arxivId && (!doi || /^10\.48550\/arxiv\./i.test(doi))
               ? `ARXIV:${arxivId}`
@@ -1355,7 +1358,9 @@
                   ? `ARXIV:${arxivId}`
                   : pmcId
                     ? `PMCID:${pmcId}`
-                    : null;
+                    : pmid
+                      ? `PMID:${pmid}`
+                      : null;
             const lancet = this.extractLancetBlock(blockLines);
             const extracted = lancet
               ? { ...lancet, isShortCitation: false }
@@ -1368,6 +1373,7 @@
               doi,
               arxivId,
               pmcId,
+              pmid,
               url,
               s2Id,
               title,
@@ -1783,6 +1789,12 @@
           return data ? Evaluator.candidateFromOpenAlex(data) : null;
         }
 
+        async lookupOpenAlexByPmid(pmid, signal) {
+          const url = `${CONFIG.OPENALEX_URL}/pmid:${encodeURIComponent(pmid)}?select=id,title,publication_year,authorships`;
+          const data = await this.fetchJson(url, { bucket: "openalex", signal });
+          return data ? Evaluator.candidateFromOpenAlex(data) : null;
+        }
+
         async lookupOpenAlexByTitle(entry, signal) {
           if (!entry.title) return null;
           const params = new URLSearchParams();
@@ -1854,14 +1866,20 @@
             }
           }
 
-          // 4) arXiv / PMC ohne S2-Treffer: DataCite (10.48550/arXiv.<id>) -> Crossref- & OpenAlex-Titelsuche
+          // 4) arXiv / PMC / PMID ohne S2-Treffer: DataCite / OpenAlex-Direktabfrage -> Titelsuche
           if (!entry.doi && entry.arxivId && useCrossrefFallback) {
             const okDc = await trySource("DataCite", () =>
               client.lookupDataCiteByDoi(`10.48550/arXiv.${entry.arxivId}`, signal)
             );
             if (okDc) return okDc;
           }
-          if (!entry.doi && (entry.arxivId || entry.pmcId) && useCrossrefFallback && entry.title) {
+          if (!entry.doi && entry.pmid && useCrossrefFallback) {
+            const okOaPmid = await trySource("OpenAlex (PMID)", () =>
+              client.lookupOpenAlexByPmid(entry.pmid, signal)
+            );
+            if (okOaPmid) return okOaPmid;
+          }
+          if (!entry.doi && (entry.arxivId || entry.pmcId || entry.pmid) && useCrossrefFallback && entry.title) {
             const okCr = await trySource("Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal));
             if (okCr) return okCr;
 
@@ -2101,6 +2119,14 @@
             aArxiv.rel = "noopener noreferrer";
             aArxiv.textContent = `arXiv: ${entry.arxivId}`;
             links.appendChild(aArxiv);
+          }
+          if (entry.pmid) {
+            const aPmid = document.createElement("a");
+            aPmid.href = `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(entry.pmid)}/`;
+            aPmid.target = "_blank";
+            aPmid.rel = "noopener noreferrer";
+            aPmid.textContent = `PubMed: ${entry.pmid}`;
+            links.appendChild(aPmid);
           }
           if (entry.url && !entry.doi && !entry.arxivId && /^https?:\/\//i.test(entry.url)) {
             const aUrl = document.createElement("a");
