@@ -585,7 +585,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.13.2</span>
+        <span class="badge-version">v1.13.3</span>
       </div>
     </header>
 
@@ -972,7 +972,7 @@
           };
         },
 
-        TITLE_ABBREV_DOT_RE: /\b(?:vs|e\.g|i\.e|st|dr|prof|mr|mrs|ms|no|fig|ca|bzw)\.$/i,
+        TITLE_ABBREV_DOT_RE: /\b(?:vs|e\.g|i\.e|st|dr|prof|mr|mrs|ms|no|fig|ca|bzw|co|inc|ltd|corp)\.$/i,
 
         findTitleEnd(str) {
           const punctRe = /[.?!](?=\s|$)/g;
@@ -1275,8 +1275,10 @@
                 const prevBlock = rawBlocks.length > 0 ? rawBlocks[rawBlocks.length - 1] : null;
                 const lastNum = prevBlock ? prevBlock.num : 0;
                 const prevEndsWithRangeDash = prevBlock ? /[-–—]\s*$/.test(prevBlock.text) : false;
+                const prevEndsWithDigitRangeDash = prevBlock ? /\d[-–—]\s*$/.test(prevBlock.text) : false;
                 const isWrappedPageNumber =
-                  Boolean(mStandalone && prevBlock) && (prevEndsWithRangeDash || num > lastNum + 5 || num <= lastNum);
+                  (Boolean(mStandalone && prevBlock) && (prevEndsWithRangeDash || num > lastNum + 5 || num <= lastNum)) ||
+                  (Boolean(prevBlock) && style === "dot" && prevEndsWithDigitRangeDash);
                 const isWrappedYear = rawBlocks.length > 0 && num >= 1900 && num <= 2099 && num > lastNum + 10;
                 const isWrappedVolume =
                   rawBlocks.length > 0 &&

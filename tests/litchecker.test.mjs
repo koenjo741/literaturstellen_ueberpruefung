@@ -816,3 +816,20 @@ al. Transient reduction without normalization. J Thorac Cardiovasc Surg. 1998;11
   assert.equal(entries[3].num, 5);
   assert.equal(entries[3].title, "Transient reduction without normalization");
 });
+
+test("ReferenceParser handles wrapped year-range continuations (2013-\\n14. http://...) and 'Co.' inside titles", () => {
+  const sample = `References
+10. NHSBT Transplant Activity in the UK. UK Transplant Registry Activity Report 2013-
+14. http://www.organdonation.nhs.uk/statistics/transplant_activity_report/. Accessed 23rd of February 2015.
+11. Thiruchelvam PT, Willicombe M. Renal transplantation. Bmj 2011; 343: d7300.
+68. Buchner J. Hsp90 & Co. - a holding for folding. Trends Biochem Sci 1999; 24: 136-41.`;
+
+  const entries = ReferenceParser.parse(sample);
+  assert.equal(entries.length, 3);
+  assert.deepEqual(
+    Array.from(entries, (e) => e.num),
+    [10, 11, 68]
+  );
+  assert.ok(entries[0].url && entries[0].url.includes("organdonation.nhs.uk"));
+  assert.equal(entries[2].title, "Hsp90 & Co. - a holding for folding");
+});
