@@ -712,3 +712,33 @@ test("ReferenceParser & Evaluator handle The BMJ web copy-paste (↵ arrows, glu
   assert.equal(entries[2].year, 2016);
   assert.equal(entries[2].doi, "10.1161/CIRCULATIONAHA.115.018220");
 });
+
+test("ReferenceParser handles PMC bracket badges, dotted initials, and Springer PDF headers/Publisher's Note", () => {
+  const pmcPaste = `Selected References
+These references are in PubMed. This may not be the complete list of references from this article.
+Cech T. R. RNA editing: world's smallest introns? Cell. 1991 Feb 22;64(4):667–669. doi: 10.1016/0092-8674(91)90494-j. [DOI] [PubMed] [Google Scholar]
+Blum B., Sturm N. R., Simpson L. Chimeric gRNA-mRNA molecules with oligo(U) tails. Cell. 1991;65(4):543–550. [DOI] [PMC free article] [PubMed] [Google Scholar]`;
+
+  const pmcEntries = ReferenceParser.parse(pmcPaste);
+  assert.equal(pmcEntries.length, 2);
+  assert.equal(pmcEntries[0].firstAuthor, "Cech");
+  assert.equal(pmcEntries[0].title, "RNA editing: world's smallest introns");
+  assert.equal(pmcEntries[0].doi, "10.1016/0092-8674(91)90494-j");
+  assert.ok(!pmcEntries[0].raw.includes("[Google Scholar]"));
+  assert.equal(pmcEntries[1].firstAuthor, "Blum");
+  assert.equal(pmcEntries[1].title, "Chimeric gRNA-mRNA molecules with oligo(U) tails");
+
+  const springerPaste = `References
+5. Pludowski P, Grant WB, Pilz S. Vitamin D supplementation: a review of the evidence
+K Rapid vitamin D loading to achieve sufficiency in hospitalized orthopedic patients: a retrospective cohort. . .
+original article
+arguing for a daily dose of 2000 international units. Nutrients. 2024;16(3)391.
+Publisher’s Note Springer Nature remains neutral with regard to jurisdictional claims.`;
+
+  const springerEntries = ReferenceParser.parse(springerPaste);
+  assert.equal(springerEntries.length, 1);
+  assert.equal(springerEntries[0].num, 5);
+  assert.equal(springerEntries[0].year, 2024);
+  assert.ok(!springerEntries[0].raw.includes("original article"));
+  assert.ok(!springerEntries[0].raw.includes("Springer Nature"));
+});

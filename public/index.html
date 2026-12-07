@@ -585,7 +585,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.11.0</span>
+        <span class="badge-version">v1.12.0</span>
       </div>
     </header>
 
@@ -847,8 +847,8 @@
           "covid", "sars", "t", "b", "x", "y", "c", "d", "e", "f", "g", "h", "k", "m", "n", "p", "r",
           "s", "v", "w", "z", "hb", "pd", "il", "cd", "tp", "flt", "idh", "npm", "glp",
         ]),
-        PAGE_HEADER_RE: /(?:\b\d{1,3}\s*\/\s*\d{1,3}\s*$|^(?:(?:Page|Seite)\s+)?\d{1,4}(?:\s*(?:of|von|\/)\s*\d{1,4})?$|^(?:\d+\.?\s+)?(?:References|Literaturverzeichnis|Literatur|Bibliography|Quellenverzeichnis|Works Cited)$|^References marked with \*|^\d{1,2}\.\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:19|20)\d{2}\b|^Downloaded from\s+\S+|^The New England Journal of Medicine is produced by\b|^n engl j med\s+\d+|^(?:©\s*)?(?:19|20)\d{2}\s+The Author\(s\)\.|^license\s+CC\s+BY|^https?:\/\/econtent\.hogrefe\.com\/doi\/pdf\/|^Zeitschrift für Psychologie\s*\(\d{4}\)|^\d{1,3}\s+[A-Z]\.\s+\S+\s+et al\.,|^[A-Z]\.\s+\S+\s+et al\.(?:,.+\s+\d{1,3})?$|^.{3,50}\s+\d{1,4}\s+\((?:19|20)\d{2}\)\s+\d{4,}$)/i,
-        STOP_SECTION_RE: /^(?:Fig\.?\s*\d+\s*[|.:]|Figure\s+\d+\s*[|.:]|CREDIT:|Copyright\s*©|journal\s+archive\s+at\s+nejm\.org|nature medicine$|Year in review$|History$|Acknowledgments?$|Conflict of Interest$|Open Data$|ORCID$|(?:\d+(?:\.\d+)*\.?\s+)?(?:Appendix|Anhang|List of Figures|List of Tables|Abbildungsverzeichnis|Tabellenverzeichnis|Glossary|Glossar|Curriculum Vitae|Lebenslauf|Eidesstattliche Erklärung|Statutory Declaration)\b)/i,
+        PAGE_HEADER_RE: /(?:\b\d{1,3}\s*\/\s*\d{1,3}\s*$|^(?:(?:Page|Seite)\s+)?\d{1,4}(?:\s*(?:of|von|\/)\s*\d{1,4})?$|^(?:\d+\.?\s+)?(?:Selected\s+)?(?:References|Literaturverzeichnis|Literatur|Bibliography|Quellenverzeichnis|Works Cited)$|^References marked with \*|^These references are in PubMed\.|^original article$|^K\s+.+(?:\.\s*\.\s*\.|…)$|^.+(?:\.\s*\.\s*\.|…)\s+K$|^\d{1,2}\.\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:19|20)\d{2}\b|^Downloaded from\s+\S+|^The New England Journal of Medicine is produced by\b|^n engl j med\s+\d+|^(?:©\s*)?(?:19|20)\d{2}\s+The Author\(s\)\.|^license\s+CC\s+BY|^https?:\/\/econtent\.hogrefe\.com\/doi\/pdf\/|^Zeitschrift für Psychologie\s*\(\d{4}\)|^\d{1,3}\s+[A-Z]\.\s+\S+\s+et al\.,|^[A-Z]\.\s+\S+\s+et al\.(?:,.+\s+\d{1,3})?$|^.{3,50}\s+\d{1,4}\s+\((?:19|20)\d{2}\)\s+\d{4,}$)/i,
+        STOP_SECTION_RE: /^(?:Fig\.?\s*\d+\s*[|.:]|Figure\s+\d+\s*[|.:]|CREDIT:|Copyright\s*©|Publisher[’']s Note\b|journal\s+archive\s+at\s+nejm\.org|nature medicine$|Year in review$|History$|Acknowledgments?$|Conflict of Interest$|Open Data$|ORCID$|(?:\d+(?:\.\d+)*\.?\s+)?(?:Appendix|Anhang|List of Figures|List of Tables|Abbildungsverzeichnis|Tabellenverzeichnis|Glossary|Glossar|Curriculum Vitae|Lebenslauf|Eidesstattliche Erklärung|Statutory Declaration)\b)/i,
 
         cleanDoi(rawDoi) {
           // Entfernt angeklebte Link-Labels wie "doi:10.1056/NEJMoa1917338PubMed..." oder "...Abstract/FREE Full Text..." (JAMA/BMJ/Springer)
@@ -893,6 +893,8 @@
             .replace(/(https?:\/\/(?:dx\.)?doi\.org\/)\s+(10\.\d{4,9}\/)/gi, "$1$2")
             // Repariert umbrochene DOI-Suffixe nach dem Schrägstrich, z. B. "10.1145/ 3772318.3791081"
             .replace(/(\b10\.\d{4,9}\/)\s+([a-z0-9][^\s,;)]*)/gi, "$1$2")
+            // Entfernt PMC-Klammer-Badges am Zeilenende ("[DOI] [PMC free article] [PubMed] [Google Scholar]")
+            .replace(/(?:\s*\[(?:DOI|PMC free article|PubMed|Google Scholar|CAS|Crossref|Free article)\])+\s*$/gi, "")
             // Entfernt angeklebte JAMA/BMJ/Web-Portal-Links am Zeilenende
             .replace(
               /\s*(?:Abstract(?:\s*\/\s*FREE\s*Full\s*Text)?|FREE\s*Full\s*Text|OpenUrl|Article|PubMed|Google\s*Scholar|Crossref|Web\s*of\s*Science|Scopus(?:\s*\(\d+\))?)(?:,\s*opens in a new tab)?(?:[\s,;|]*(?:Abstract(?:\s*\/\s*FREE\s*Full\s*Text)?|FREE\s*Full\s*Text|OpenUrl|Article|PubMed|Google\s*Scholar|Crossref|Web\s*of\s*Science|Scopus(?:\s*\(\d+\))?)(?:,\s*opens in a new tab)?)*$/gi,
@@ -986,7 +988,8 @@
             if (etAlMatch) {
               tail = rest.slice(etAlMatch.index + etAlMatch[0].length);
             } else {
-              const dotMatch = rest.match(/\.\s+/);
+              // Überspringt Punkte nach einzelnen Autoren-Initialen (z. B. "Cech T. R. RNA editing..." oder "Sturm N. R., ...")
+              const dotMatch = rest.match(/\.\s+(?![A-ZÄÖÜ]\.(?:\s|,|$))/);
               if (!dotMatch) {
                 return { title: null, rawTitle: "", remainder: rest, isShortCitation: false };
               }
@@ -1093,10 +1096,10 @@
             return surname.length >= 2 ? surname : null;
           }
 
-          // Nur innerhalb des Autoren-Abschnitts (vor erstem ". " bzw. "et al." / "u. a.") suchen, nie im Titel
+          // Nur innerhalb des Autoren-Abschnitts (vor erstem ". " nach Initialen bzw. "et al." / "u. a.") suchen, nie im Titel
           const authorSegment = trimmed
             .split(/\b(?:et\s+al\.|u\.\s*a\.)/i)[0]
-            .split(/\.\s+/)[0]
+            .split(/\.\s+(?![A-ZÄÖÜ]\.(?:\s|,|$))/)[0]
             .trim();
           if (!authorSegment) return null;
 
@@ -1104,8 +1107,10 @@
             ? authorSegment.split(/[,;]/)[0].trim()
             : authorSegment;
 
-          // Nachgestellte Initialen entfernen ("Eknoyan G" -> "Eknoyan", "van der Mee FAM" -> "van der Mee")
-          const withoutInitials = firstChunk.replace(/\s+[A-ZÄÖÜ]{1,4}(?:-[A-ZÄÖÜ]{1,3})?$/, "").trim();
+          // Nachgestellte Initialen entfernen ("Eknoyan G" -> "Eknoyan", "Cech T. R." -> "Cech", "Blum B." -> "Blum")
+          const withoutInitials = firstChunk
+            .replace(/\s+(?:[A-ZÄÖÜ]\.(?:\s*[A-ZÄÖÜ]\.)*|[A-ZÄÖÜ]{1,4}(?:-[A-ZÄÖÜ]{1,3})?)$/, "")
+            .trim();
           if (withoutInitials) {
             const words = withoutInitials.split(/\s+/);
             return words[words.length - 1].replace(/[.,;:]+$/, "");
