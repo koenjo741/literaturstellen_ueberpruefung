@@ -585,7 +585,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.13.1</span>
+        <span class="badge-version">v1.13.2</span>
       </div>
     </header>
 
@@ -848,7 +848,7 @@
           "covid", "sars", "t", "b", "x", "y", "c", "d", "e", "f", "g", "h", "k", "m", "n", "p", "r",
           "s", "v", "w", "z", "hb", "pd", "il", "cd", "tp", "flt", "idh", "npm", "glp",
         ]),
-        PAGE_HEADER_RE: /(?:\b\d{1,3}\s*\/\s*\d{1,3}\s*$|^(?:(?:Page|Seite)\s+)?\d{1,4}(?:\s*(?:of|von|\/)\s*\d{1,4})?$|^(?:Chapter|Kapitel)\s+\d+(?:\s*[|·–—-]\s*.{1,60})?$|^(?:\d+(?:\.\d+)*\.?\s+)?(?:Selected\s+)?(?:References|Literaturverzeichnis|Literatur|Bibliography|Quellenverzeichnis|Works Cited)$|^References marked with \*|^These references are in PubMed\.|^original article$|^K\s+.+(?:\.\s*\.\s*\.|…)$|^.+(?:\.\s*\.\s*\.|…)\s+K$|^\d{1,2}\.\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:19|20)\d{2}\b|^Downloaded from\s+\S+|^The New England Journal of Medicine is produced by\b|^n engl j med\s+\d+|^(?:©\s*)?(?:19|20)\d{2}\s+The Author\(s\)\.|^license\s+CC\s+BY|^https?:\/\/econtent\.hogrefe\.com\/doi\/pdf\/|^Zeitschrift für Psychologie\s*\(\d{4}\)|^\d{1,3}\s+[A-Z]\.\s+\S+\s+et al\.,|^[A-Z]\.\s+\S+\s+et al\.(?:,.+\s+\d{1,3})?$|^.{3,50}\s+\d{1,4}\s+\((?:19|20)\d{2}\)\s+\d{4,}$)/i,
+        PAGE_HEADER_RE: /(?:\b\d{1,3}\s*\/\s*\d{1,3}\s*$|^(?:(?:Page|Seite)\s+)?\d{1,4}(?:\s*(?:of|von|\/)\s*\d{1,4})?$|^(?:Chapter|Kapitel)\s+\d+(?:\s*[|·–—-]\s*.{1,60})?$|^(?:\d+(?:\.\d+)*\.?\s+)?(?:Selected\s+)?(?:References|Literaturverzeichnis|Literatur|Bibliography|Quellenverzeichnis|Works Cited)$|^References marked with \*|^These references are in PubMed\.|^original article$|^K\s+.+(?:\.\s*\.\s*\.|…)$|^.+(?:\.\s*\.\s*\.|…)\s+K$|^\d{1,2}\.\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:19|20)\d{2}\b|^Downloaded from\s+\S+|^The New England Journal of Medicine is produced by\b|^n engl j med\s+\d+|^(?:©\s*)?(?:19|20)\d{2}\s+The Author\(s\)\.|^license\s+CC\s+BY|^https?:\/\/econtent\.hogrefe\.com\/doi\/pdf\/|^Zeitschrift für Psychologie\s*\(\d{4}\)|^\d{1,3}\s+[A-Z]\.\s+\S+\s+et al\.,|^[A-Z]\.\s+\S+\s+et al\.(?:,.+\s+\d{1,3})?$|^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+\s+et\s+al\.?$|^.{3,50}\s+\d{1,4}\s+\((?:19|20)\d{2}\)\s+\d{4,}$)/i,
         STOP_SECTION_RE: /^(?:Fig\.?\s*\d+\s*[|.:]|Figure\s+\d+\s*[|.:]|CREDIT:|Copyright\s*©|Publisher[’']s Note\b|journal\s+archive\s+at\s+nejm\.org|nature medicine$|Year in review$|History$|Acknowledgments?$|Conflict of Interest$|Open Data$|ORCID$|(?:\d+(?:\.\d+)*\.?\s+)?(?:Appendix|Anhang|List of Figures|List of Tables|Abbildungsverzeichnis|Tabellenverzeichnis|Glossary|Glossar|Curriculum Vitae|Lebenslauf|Eidesstattliche Erklärung|Statutory Declaration)\b)/i,
 
         cleanDoi(rawDoi) {
@@ -972,6 +972,30 @@
           };
         },
 
+        TITLE_ABBREV_DOT_RE: /\b(?:vs|e\.g|i\.e|st|dr|prof|mr|mrs|ms|no|fig|ca|bzw)\.$/i,
+
+        findTitleEnd(str) {
+          const punctRe = /[.?!](?=\s|$)/g;
+          let m;
+          while ((m = punctRe.exec(str)) !== null) {
+            const ch = m[0];
+            if (ch !== ".") {
+              return m.index + 1;
+            }
+            const prefix = str.slice(0, m.index + 1);
+            const restAfter = str.slice(m.index + 1);
+            if (this.TITLE_ABBREV_DOT_RE.test(prefix)) {
+              continue;
+            }
+            // Gattungsabkürzungen im Titel überspringen (z. B. "E. coli", "S. aureus", "H. pylori")
+            if (/\b[A-Z]\.$/.test(prefix) && /^\s+[a-z]{3,}\b/.test(restAfter)) {
+              continue;
+            }
+            return m.index + 1;
+          }
+          return -1;
+        },
+
         extractTitle(rest, hasId = false) {
           // 0) Elsevier/IEEE-Stil mit vorangestellten Initialen ("Y. Lin, Z. Gao, Title, Journal...")
           const ieeeParsed = this.extractIeeeStyleTitle(rest);
@@ -1021,9 +1045,9 @@
           } else {
             // Wenn direkt eine URL im Titel-Kandidaten vorkommt, vor der URL abschneiden
             const tailBeforeUrl = tail.replace(/\s+https?:\/\/\S+[\s\S]*$/i, "");
-            const titleMatch = tailBeforeUrl.match(/^(.+?[.?!])(?:\s|$)/);
-            rawTitle = titleMatch ? titleMatch[1] : tailBeforeUrl;
-            remainder = titleMatch ? tail.slice(rawTitle.length) : tail.slice(tailBeforeUrl.length);
+            const endIdx = this.findTitleEnd(tailBeforeUrl);
+            rawTitle = endIdx > 0 ? tailBeforeUrl.slice(0, endIdx) : tailBeforeUrl;
+            remainder = endIdx > 0 ? tail.slice(rawTitle.length) : tail.slice(tailBeforeUrl.length);
           }
 
           const cleaned = rawTitle

@@ -794,3 +794,25 @@ large interpatient variability in tacrolimus disposition. CPT Pharmacometr Syst 
   assert.ok(!entries[1].title.includes("Chapter 6"));
   assert.ok(entries[1].title.includes("explaining the large interpatient variability"));
 });
+
+test("ReferenceParser preserves abbreviations (vs., E. coli) inside titles and strips 'Surname et al' running headers", () => {
+  const sample = `REFERENCES
+[2] Lund LH, Donal E, et al. Association between cardiovascular vs. non-cardiovascular co-morbidities and outcomes in heart failure. Eur J Heart Fail. 2014;16:992-1001.
+[3] Smith AB, Jones CD. Treatment of S. aureus bacteremia in adults. Clin Infect Dis. 2020;70(1):12-19.
+[4] Miller K. Role of Vitamin D. Lancet. 2020;395:100-105.
+Zabarovskaja et al
+[5] Geny B, Eisenmann B, et
+al. Transient reduction without normalization. J Thorac Cardiovasc Surg. 1998;115:473-5.`;
+
+  const entries = ReferenceParser.parse(sample);
+  assert.equal(entries.length, 4);
+  assert.equal(
+    entries[0].title,
+    "Association between cardiovascular vs. non-cardiovascular co-morbidities and outcomes in heart failure"
+  );
+  assert.equal(entries[1].title, "Treatment of S. aureus bacteremia in adults");
+  assert.equal(entries[2].title, "Role of Vitamin D");
+  assert.ok(!entries[2].raw.includes("Zabarovskaja"));
+  assert.equal(entries[3].num, 5);
+  assert.equal(entries[3].title, "Transient reduction without normalization");
+});
