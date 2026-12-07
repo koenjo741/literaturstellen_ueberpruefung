@@ -595,3 +595,41 @@ Received February 24, 2021
   assert.equal(entries[4].firstAuthor, "Noortgate");
   assert.equal(entries[4].doi, "10.3758/s13428-012-0261-6");
 });
+
+test("ReferenceParser handles Elsevier/IEEE [N] Initials-Surname comma-separated style and locks numbering style", () => {
+  const elsevierPdf = `
+References
+[1] Y. Lin, Z. Gao, W. Shi, J. Liu, A novel architecture combining oracle with decentralized learning for IIoT, IEEE Internet Things J. 10 (5) (2023) 3774–3785.
+[4] P. Zhao, Y. Huang, J. Gao, Federated learning-based collaborative authentication protocol, IEEE Sens. J. 22
+(7) (2022) 7385–7398. https://doi.org/10.1109/JSEN.2022.3153495
+[10] S.W.-H. et al., Swarm learning for decentralized and confidential clinical machine learning, Nature 594 (2021) 265–270.
+[11] E. Shammar, X. Cui, M.A.A. Al-Qaness, Swarm learning: a survey of concepts, applications, and trends, 2024, arXiv preprint arXiv: 2405.00556
+Internet of Things 41 (2027) 102167
+17
+`;
+
+  const entries = ReferenceParser.parse(elsevierPdf);
+  assert.equal(entries.length, 4);
+
+  assert.equal(entries[0].num, 1);
+  assert.equal(entries[0].firstAuthor, "Lin");
+  assert.equal(entries[0].year, 2023);
+  assert.equal(entries[0].title, "A novel architecture combining oracle with decentralized learning for IIoT");
+
+  // "(7) (2022)..." must stay attached to [4] because numbering style is locked to "[N]"
+  assert.equal(entries[1].num, 4);
+  assert.equal(entries[1].firstAuthor, "Zhao");
+  assert.equal(entries[1].year, 2022);
+  assert.equal(entries[1].doi, "10.1109/JSEN.2022.3153495");
+
+  // "S.W.-H. et al." -> no surname to reject, clean title extracted
+  assert.equal(entries[2].num, 10);
+  assert.equal(entries[2].firstAuthor, null);
+  assert.equal(entries[2].title, "Swarm learning for decentralized and confidential clinical machine learning");
+
+  // Internal commas in title preserved + arXiv ID extracted
+  assert.equal(entries[3].num, 11);
+  assert.equal(entries[3].firstAuthor, "Shammar");
+  assert.equal(entries[3].arxivId, "2405.00556");
+  assert.equal(entries[3].title, "Swarm learning: a survey of concepts, applications, and trends");
+});
