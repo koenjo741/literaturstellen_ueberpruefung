@@ -722,7 +722,7 @@ Blum B., Sturm N. R., Simpson L. Chimeric gRNA-mRNA molecules with oligo(U) tail
   const pmcEntries = ReferenceParser.parse(pmcPaste);
   assert.equal(pmcEntries.length, 2);
   assert.equal(pmcEntries[0].firstAuthor, "Cech");
-  assert.equal(pmcEntries[0].title, "RNA editing: world's smallest introns");
+  assert.equal(pmcEntries[0].title, "RNA editing: world's smallest introns?");
   assert.equal(pmcEntries[0].doi, "10.1016/0092-8674(91)90494-j");
   assert.ok(!pmcEntries[0].raw.includes("[Google Scholar]"));
   assert.equal(pmcEntries[1].firstAuthor, "Blum");
