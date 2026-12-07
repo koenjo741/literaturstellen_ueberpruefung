@@ -681,3 +681,34 @@ Google Scholar`;
   assert.equal(entries[2].year, 2026);
   assert.equal(entries[2].doi, "10.1080/01621459.2026.2698025");
 });
+
+test("ReferenceParser & Evaluator handle The BMJ web copy-paste (↵ arrows, glued years, Abstract/FREE Full Text, authorless refs)", () => {
+  const bmjPaste = [
+    "↵Global, Regional, and National Burden of Cardiovascular Diseases and Risk Factors in 204 Countries and Territories, 1990-2023. JACC. 2025;86:2167–243. doi:10.1016/j.jacc.2025.08.015CrossRefPubMedGoogle Scholar",
+    "↵Van Gelder IC, Rienstra M, Bunting KV, et al. 2024 ESC Guidelines for the management of atrial fibrillation. Eur Heart J2024;45:3314-414. pmid:39210723. doi:10.1093/eurheartj/ehae176CrossRefPubMedGoogle Scholar",
+    "↵Malmo V, Nes BM, Amundsen BH, et al. Aerobic Interval Training Reduces the Burden of Atrial Fibrillation in the Short Term. Circulation2016;133:466-73. doi:10.1161/CIRCULATIONAHA.115.018220Abstract/FREE Full TextGoogle Scholar",
+  ].join("\n");
+
+  const entries = ReferenceParser.parse(bmjPaste);
+  assert.equal(entries.length, 3);
+
+  assert.equal(entries[0].doi, "10.1016/j.jacc.2025.08.015");
+  assert.equal(entries[0].year, 2025);
+  const authorlessCand = {
+    source: "Crossref",
+    titles: [
+      "Global, Regional, and National Burden of Cardiovascular Diseases and Risk Factors in 204 Countries and Territories, 1990-2023",
+    ],
+    years: new Set([2025]),
+    authors: ["Gregory A. Roth"],
+  };
+  assert.equal(Evaluator.evaluate(entries[0], authorlessCand, "Crossref").ok, true);
+
+  assert.equal(entries[1].firstAuthor, "Gelder");
+  assert.equal(entries[1].year, 2024);
+  assert.equal(entries[1].doi, "10.1093/eurheartj/ehae176");
+
+  assert.equal(entries[2].firstAuthor, "Malmo");
+  assert.equal(entries[2].year, 2016);
+  assert.equal(entries[2].doi, "10.1161/CIRCULATIONAHA.115.018220");
+});

@@ -585,7 +585,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.10.0</span>
+        <span class="badge-version">v1.11.0</span>
       </div>
     </header>
 
@@ -851,8 +851,11 @@
         STOP_SECTION_RE: /^(?:Fig\.?\s*\d+\s*[|.:]|Figure\s+\d+\s*[|.:]|CREDIT:|Copyright\s*©|journal\s+archive\s+at\s+nejm\.org|nature medicine$|Year in review$|History$|Acknowledgments?$|Conflict of Interest$|Open Data$|ORCID$|(?:\d+(?:\.\d+)*\.?\s+)?(?:Appendix|Anhang|List of Figures|List of Tables|Abbildungsverzeichnis|Tabellenverzeichnis|Glossary|Glossar|Curriculum Vitae|Lebenslauf|Eidesstattliche Erklärung|Statutory Declaration)\b)/i,
 
         cleanDoi(rawDoi) {
-          // Entfernt angeklebte Link-Labels wie "doi:10.1056/NEJMoa1917338PubMed, opens in a new tab..." (JAMA/BMJ/Springer)
-          let doi = rawDoi.replace(/(?:Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text|Web\s*of\s*Science|Scopus)[\s\S]*$/i, "");
+          // Entfernt angeklebte Link-Labels wie "doi:10.1056/NEJMoa1917338PubMed..." oder "...Abstract/FREE Full Text..." (JAMA/BMJ/Springer)
+          let doi = rawDoi.replace(
+            /(?:Abstract(?:\s*\/\s*FREE\s*Full\s*Text)?|FREE\s*Full\s*Text|OpenUrl|Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text|Web\s*of\s*Science|Scopus)[\s\S]*$/i,
+            ""
+          );
           doi = doi.replace(/[.,;:]+$/, "");
           while (doi.endsWith(")")) {
             const openCount = (doi.match(/\(/g) || []).length;
@@ -882,12 +885,19 @@
 
         repairWrappedIds(text) {
           return text
+            // Entfernt führende Rücksprungpfeile aus BMJ/HighWire-Webseiten ("↵Van Gelder...")
+            .replace(/^[↵↩↑]+\s*/, "")
+            // Trennt direkt an Journalnamen angeklebte Jahre im BMJ-Format ("Eur Heart J2024;45:..." -> "Eur Heart J 2024;45:...")
+            .replace(/([A-Za-z])((?:19|20)\d{2})\s*;/g, "$1 $2;")
             // Repariert umbrochene DOI-URLs aus schmalen PDF-Spalten, z. B. "https://doi.org/ 10.1038/..."
             .replace(/(https?:\/\/(?:dx\.)?doi\.org\/)\s+(10\.\d{4,9}\/)/gi, "$1$2")
             // Repariert umbrochene DOI-Suffixe nach dem Schrägstrich, z. B. "10.1145/ 3772318.3791081"
             .replace(/(\b10\.\d{4,9}\/)\s+([a-z0-9][^\s,;)]*)/gi, "$1$2")
-            // Entfernt angeklebte JAMA/Web-Portal-Links am Zeilenende ("PubMed, opens in a new tabGoogle Scholar...")
-            .replace(/\s*(?:Article)?(?:PubMed|Google\s*Scholar|Crossref)(?:,\s*opens in a new tab)?(?:[\s,;|]*(?:Article|PubMed|Google\s*Scholar|Crossref)(?:,\s*opens in a new tab)?)*$/gi, "")
+            // Entfernt angeklebte JAMA/BMJ/Web-Portal-Links am Zeilenende
+            .replace(
+              /\s*(?:Abstract(?:\s*\/\s*FREE\s*Full\s*Text)?|FREE\s*Full\s*Text|OpenUrl|Article|PubMed|Google\s*Scholar|Crossref|Web\s*of\s*Science|Scopus(?:\s*\(\d+\))?)(?:,\s*opens in a new tab)?(?:[\s,;|]*(?:Abstract(?:\s*\/\s*FREE\s*Full\s*Text)?|FREE\s*Full\s*Text|OpenUrl|Article|PubMed|Google\s*Scholar|Crossref|Web\s*of\s*Science|Scopus(?:\s*\(\d+\))?)(?:,\s*opens in a new tab)?)*$/gi,
+              ""
+            )
             .trim();
         },
 
@@ -1492,7 +1502,13 @@
           const problems = [];
           let status = "ok";
 
-          if (entry.title && titles.length > 0) {
+          // Sonderfall: Literaturstelle ohne Autorenangabe (beginnt direkt mit dem Artikeltitel, z. B. BMJ #1)
+          const rawStart = (entry.raw || "").split(/\.\s+/)[0] || "";
+          const rawStartsWithTitle =
+            rawStart.length >= 20 &&
+            titles.some((t) => TextUtils.titleSimilarity(rawStart, t) >= threshold);
+
+          if (!rawStartsWithTitle && entry.title && titles.length > 0) {
             const sim = Math.max(...titles.map((t) => TextUtils.titleSimilarity(entry.title, t)));
             if (sim < threshold) {
               problems.push(`Titel weicht ab (Ähnlichkeit ${Math.round(sim * 100)}%)`);
@@ -1509,7 +1525,7 @@
             }
           }
 
-          if (entry.firstAuthor && candidate.authors && candidate.authors.length > 0) {
+          if (!rawStartsWithTitle && entry.firstAuthor && candidate.authors && candidate.authors.length > 0) {
             const normAuthor = TextUtils.normalize(entry.firstAuthor);
             const normCandAuthors = TextUtils.normalize(candidate.authors.join(" "));
             if (normAuthor.length >= 2 && !normCandAuthors.includes(normAuthor)) {
