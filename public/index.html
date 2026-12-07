@@ -585,7 +585,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.13.0</span>
+        <span class="badge-version">v1.13.1</span>
       </div>
     </header>
 
@@ -848,7 +848,7 @@
           "covid", "sars", "t", "b", "x", "y", "c", "d", "e", "f", "g", "h", "k", "m", "n", "p", "r",
           "s", "v", "w", "z", "hb", "pd", "il", "cd", "tp", "flt", "idh", "npm", "glp",
         ]),
-        PAGE_HEADER_RE: /(?:\b\d{1,3}\s*\/\s*\d{1,3}\s*$|^(?:(?:Page|Seite)\s+)?\d{1,4}(?:\s*(?:of|von|\/)\s*\d{1,4})?$|^(?:\d+\.?\s+)?(?:Selected\s+)?(?:References|Literaturverzeichnis|Literatur|Bibliography|Quellenverzeichnis|Works Cited)$|^References marked with \*|^These references are in PubMed\.|^original article$|^K\s+.+(?:\.\s*\.\s*\.|…)$|^.+(?:\.\s*\.\s*\.|…)\s+K$|^\d{1,2}\.\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:19|20)\d{2}\b|^Downloaded from\s+\S+|^The New England Journal of Medicine is produced by\b|^n engl j med\s+\d+|^(?:©\s*)?(?:19|20)\d{2}\s+The Author\(s\)\.|^license\s+CC\s+BY|^https?:\/\/econtent\.hogrefe\.com\/doi\/pdf\/|^Zeitschrift für Psychologie\s*\(\d{4}\)|^\d{1,3}\s+[A-Z]\.\s+\S+\s+et al\.,|^[A-Z]\.\s+\S+\s+et al\.(?:,.+\s+\d{1,3})?$|^.{3,50}\s+\d{1,4}\s+\((?:19|20)\d{2}\)\s+\d{4,}$)/i,
+        PAGE_HEADER_RE: /(?:\b\d{1,3}\s*\/\s*\d{1,3}\s*$|^(?:(?:Page|Seite)\s+)?\d{1,4}(?:\s*(?:of|von|\/)\s*\d{1,4})?$|^(?:Chapter|Kapitel)\s+\d+(?:\s*[|·–—-]\s*.{1,60})?$|^(?:\d+(?:\.\d+)*\.?\s+)?(?:Selected\s+)?(?:References|Literaturverzeichnis|Literatur|Bibliography|Quellenverzeichnis|Works Cited)$|^References marked with \*|^These references are in PubMed\.|^original article$|^K\s+.+(?:\.\s*\.\s*\.|…)$|^.+(?:\.\s*\.\s*\.|…)\s+K$|^\d{1,2}\.\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:19|20)\d{2}\b|^Downloaded from\s+\S+|^The New England Journal of Medicine is produced by\b|^n engl j med\s+\d+|^(?:©\s*)?(?:19|20)\d{2}\s+The Author\(s\)\.|^license\s+CC\s+BY|^https?:\/\/econtent\.hogrefe\.com\/doi\/pdf\/|^Zeitschrift für Psychologie\s*\(\d{4}\)|^\d{1,3}\s+[A-Z]\.\s+\S+\s+et al\.,|^[A-Z]\.\s+\S+\s+et al\.(?:,.+\s+\d{1,3})?$|^.{3,50}\s+\d{1,4}\s+\((?:19|20)\d{2}\)\s+\d{4,}$)/i,
         STOP_SECTION_RE: /^(?:Fig\.?\s*\d+\s*[|.:]|Figure\s+\d+\s*[|.:]|CREDIT:|Copyright\s*©|Publisher[’']s Note\b|journal\s+archive\s+at\s+nejm\.org|nature medicine$|Year in review$|History$|Acknowledgments?$|Conflict of Interest$|Open Data$|ORCID$|(?:\d+(?:\.\d+)*\.?\s+)?(?:Appendix|Anhang|List of Figures|List of Tables|Abbildungsverzeichnis|Tabellenverzeichnis|Glossary|Glossar|Curriculum Vitae|Lebenslauf|Eidesstattliche Erklärung|Statutory Declaration)\b)/i,
 
         cleanDoi(rawDoi) {
@@ -888,6 +888,8 @@
           return text
             // Entfernt führende Rücksprungpfeile aus BMJ/HighWire-Webseiten ("↵Van Gelder...")
             .replace(/^[↵↩↑]+\s*/, "")
+            // Repariert defekte PDF-Bindestriche (U+FFFD zwischen Buchstaben, z. B. "co\uFFFDadministered")
+            .replace(/([A-Za-zÄÖÜäöüß])\uFFFD([A-Za-zÄÖÜäöüß])/g, "$1-$2")
             // Trennt direkt an Journalnamen angeklebte Jahre im BMJ-Format ("Eur Heart J2024;45:..." -> "Eur Heart J 2024;45:...")
             .replace(/([A-Za-z])((?:19|20)\d{2})\s*;/g, "$1 $2;")
             // Repariert umbrochene DOI-URLs aus schmalen PDF-Spalten, z. B. "https://doi.org/ 10.1038/..."

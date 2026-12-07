@@ -775,3 +775,22 @@ test("ReferenceParser & Verifier resolve PubMed PMID (including wrapped PMID lin
   assert.equal(verdict.ok, true);
   assert.equal(verdict.source, "OpenAlex (PMID)");
 });
+
+test("ReferenceParser strips Chapter/Kapitel running headers, multi-level section headings, and repairs U+FFFD PDF hyphens", () => {
+  const dissSample = `Chapter 6
+282
+6.4 References
+6. Musuamba FT, Mourad M, et al. Statistical tools for tacrolimus co\uFFFDadministered during the first month. Br J Clin Pharmacol. 2013;75(5):1277-88.
+23. Emoto C, Johnson TN, Hahn D, et al. A Theoretical physiologically-based pharmacokinetic approach to ascertain covariates explaining the
+Chapter 6
+284
+large interpatient variability in tacrolimus disposition. CPT Pharmacometr Syst Pharmacol. 2019;8(5):273-84.`;
+
+  const entries = ReferenceParser.parse(dissSample);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].num, 6);
+  assert.ok(entries[0].title.includes("co-administered"));
+  assert.equal(entries[1].num, 23);
+  assert.ok(!entries[1].title.includes("Chapter 6"));
+  assert.ok(entries[1].title.includes("explaining the large interpatient variability"));
+});
