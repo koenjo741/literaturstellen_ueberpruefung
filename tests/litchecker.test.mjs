@@ -633,3 +633,51 @@ Internet of Things 41 (2027) 102167
   assert.equal(entries[3].arxivId, "2405.00556");
   assert.equal(entries[3].title, "Swarm learning: a survey of concepts, applications, and trends");
 });
+
+test("ReferenceParser handles The Lancet web copy-paste (bullet-separated authors, standalone titles, Scopus/Full Text links)", () => {
+  const lancetPaste = `1.
+Hernán, MA ∙ Robins, JM
+Using big data to emulate a target trial when a randomized trial is not available
+Am J Epidemiol. 2016; 183:758-764
+Crossref
+PubMed
+Google Scholar
+2.
+Matthews, AA ∙ Danaei, G ∙ Islam, N ∙ et al.
+Target trial emulation: applying principles of randomised trials to observational studies
+BMJ. 2022; 378, e071108
+Scopus (147)
+Full Text
+Full Text (PDF)
+PubMed
+Google Scholar
+3.
+Chen, Y ∙ Lu, Y ∙ Qiu, JM ∙ et al.
+MOSAiC: multi-site one-shot aggregation of compressed risk functions
+J Am Stat Assoc. 2026;
+published online July 8 https://doi.org/10.1080/01621459.2026.2698025
+Google Scholar`;
+
+  const entries = ReferenceParser.parse(lancetPaste);
+  assert.equal(entries.length, 3);
+
+  assert.equal(entries[0].num, 1);
+  assert.equal(entries[0].firstAuthor, "Hernán");
+  assert.equal(entries[0].year, 2016);
+  assert.equal(
+    entries[0].title,
+    "Using big data to emulate a target trial when a randomized trial is not available"
+  );
+  assert.ok(!entries[0].raw.includes("Google Scholar"));
+
+  assert.equal(entries[1].num, 2);
+  assert.equal(entries[1].firstAuthor, "Matthews");
+  assert.equal(entries[1].year, 2022);
+  assert.ok(!entries[1].raw.includes("Scopus (147)"));
+  assert.ok(!entries[1].raw.includes("Full Text (PDF)"));
+
+  assert.equal(entries[2].num, 3);
+  assert.equal(entries[2].firstAuthor, "Chen");
+  assert.equal(entries[2].year, 2026);
+  assert.equal(entries[2].doi, "10.1080/01621459.2026.2698025");
+});

@@ -585,7 +585,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.9.0</span>
+        <span class="badge-version">v1.10.0</span>
       </div>
     </header>
 
@@ -836,7 +836,7 @@
         NUMBERED_LINE_RE: /^\s*(?:\[(\d+)\]|(\d+)[.)]|\((\d+)\))\s+(.*)$/,
         STANDALONE_NUM_RE: /^\s*(?:\[(\d+)\]|(\d+)[.)]|\((\d+)\))\s*$/,
         PORTAL_GLUE_RE: /(?:Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text|Web\s*of\s*Science|Scopus)(?:,\s*opens in a new tab)?/i,
-        PORTAL_LINE_RE: /^(?:(?:Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text|PMC|CAS|Web\s*of\s*Science|Scopus)(?:,\s*opens in a new tab)?[\s,;|]*)+$/i,
+        PORTAL_LINE_RE: /^(?:(?:Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text(?:\s*\(PDF\))?|View\s+in\s+Article|Download\s+PDF|PMC|CAS|Web\s*of\s*Science|Scopus(?:\s*\(\d+\))?)(?:,\s*opens in a new tab)?[\s,;|]*)+$/i,
         COMPOUND_HYPHEN_PREFIXES: new Set([
           "non", "pre", "post", "anti", "multi", "meta", "self", "long", "short", "real", "cross",
           "well", "high", "low", "open", "full", "co", "re", "sub", "bi", "mid", "one", "two", "three",
@@ -1137,6 +1137,32 @@
           return prevText + " " + nextLine;
         },
 
+        extractLancetBlock(blockLines) {
+          // Erkennt The Lancet / Cell Press div-Struktur:
+          //   Zeile 0: Autoren (z. B. "Hernán, MA ∙ Robins, JM" oder "US Food and Drug Administration")
+          //   Zeile 1: Titel (eigene Zeile, meist ohne abschließenden Punkt)
+          //   Zeile 2+: Journal/Jahr/URL (z. B. "Am J Epidemiol. 2016; 183:758-764")
+          if (!blockLines || blockLines.length < 3) return null;
+          const [authorLine, titleLine, ...restLines] = blockLines;
+          const restJoined = restLines.join(" ").trim();
+          const hasBulletSep = /[∙·•]/.test(authorLine);
+          const looksLikeLancetAuthors =
+            hasBulletSep ||
+            /^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+,\s+[A-Z]{1,4}$/.test(authorLine) ||
+            (!/[.;]/.test(authorLine) && authorLine.length <= 70 && /^(?:https?:\/\/|.{2,50}\.\s*(?:19|20)\d{2}\b|.+,\s*(?:19|20)\d{2}\b)/i.test(restJoined));
+
+          if (!looksLikeLancetAuthors) return null;
+          if (!titleLine || titleLine.length < 10) return null;
+          if (!/(?:(?:19|20)\d{2}|https?:\/\/)/i.test(restJoined)) return null;
+
+          return {
+            title: titleLine.replace(/[ .;]+$/, "").trim(),
+            rawTitle: titleLine,
+            remainder: restJoined,
+            firstAuthor: this.extractFirstAuthor(authorLine),
+          };
+        },
+
         parse(rawText) {
           if (!rawText || !rawText.trim()) return [];
           const normalized = rawText
@@ -1198,6 +1224,7 @@
                       rawBlocks[rawBlocks.length - 1].text,
                       line
                     );
+                    rawBlocks[rawBlocks.length - 1].lines.push(line);
                   }
                   continue;
                 }
@@ -1219,15 +1246,17 @@
                     rawBlocks[rawBlocks.length - 1].text,
                     line
                   );
+                  rawBlocks[rawBlocks.length - 1].lines.push(line);
                   continue;
                 }
                 if (!lockedStyle) lockedStyle = style;
-                rawBlocks.push({ num, text: restText });
+                rawBlocks.push({ num, text: restText, lines: restText ? [restText] : [] });
               } else if (rawBlocks.length > 0) {
                 rawBlocks[rawBlocks.length - 1].text = this.joinContinuation(
                   rawBlocks[rawBlocks.length - 1].text,
                   line
                 );
+                rawBlocks[rawBlocks.length - 1].lines.push(line);
               }
             }
           } else {
@@ -1293,7 +1322,7 @@
             }
           }
 
-          return rawBlocks.map(({ num, text: rawJoined }) => {
+          return rawBlocks.map(({ num, text: rawJoined, lines: blockLines }) => {
             const text = this.repairWrappedIds(rawJoined);
             const doiMatch = text.match(this.DOI_RE);
             const arxivMatch = text.match(this.ARXIV_RE);
@@ -1312,7 +1341,11 @@
                   : pmcId
                     ? `PMCID:${pmcId}`
                     : null;
-            const { title, rawTitle, remainder, isShortCitation } = this.extractTitle(text, Boolean(doi || arxivId));
+            const lancet = this.extractLancetBlock(blockLines);
+            const extracted = lancet
+              ? { ...lancet, isShortCitation: false }
+              : this.extractTitle(text, Boolean(doi || arxivId));
+            const { title, rawTitle, remainder, isShortCitation } = extracted;
 
             return {
               num,
@@ -1325,7 +1358,7 @@
               title,
               isShortCitation,
               year: this.extractYear(text, remainder, rawTitle),
-              firstAuthor: this.extractFirstAuthor(text),
+              firstAuthor: lancet ? lancet.firstAuthor : this.extractFirstAuthor(text),
             };
           });
         },
