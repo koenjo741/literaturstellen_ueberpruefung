@@ -585,7 +585,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.13.3</span>
+        <span class="badge-version">v1.13.4</span>
       </div>
     </header>
 
@@ -826,7 +826,7 @@
       };
 
       const ReferenceParser = {
-        DOI_RE: /(?:\bdoi:\s*|https?:\/\/(?:dx\.)?doi\.org\/|\b)(10\.\d{4,9}\/[^\s,;]+)/i,
+        DOI_RE: /(?:\bdoi:\s*|https?:\/\/(?:dx\.)?doi\.org\/|\b)(10\.\d{4,9}\/[^\s,;[\]|]+)/i,
         ARXIV_RE: /(?:arxiv\.org\/(?:abs|pdf)\/|arXiv:\s*|10\.48550\/arxiv\.)(\d{4}\.\d{4,5})(?:v\d+)?/i,
         PMC_RE: /(?:pmc\/articles\/|\b)(PMC\d{5,9})\b/i,
         PMID_RE: /\bPMID:\s*(\d{5,9})\b/i,
@@ -852,12 +852,12 @@
         STOP_SECTION_RE: /^(?:Fig\.?\s*\d+\s*[|.:]|Figure\s+\d+\s*[|.:]|CREDIT:|Copyright\s*©|Publisher[’']s Note\b|journal\s+archive\s+at\s+nejm\.org|nature medicine$|Year in review$|History$|Acknowledgments?$|Conflict of Interest$|Open Data$|ORCID$|(?:\d+(?:\.\d+)*\.?\s+)?(?:Appendix|Anhang|List of Figures|List of Tables|Abbildungsverzeichnis|Tabellenverzeichnis|Glossary|Glossar|Curriculum Vitae|Lebenslauf|Eidesstattliche Erklärung|Statutory Declaration)\b)/i,
 
         cleanDoi(rawDoi) {
-          // Entfernt angeklebte Link-Labels wie "doi:10.1056/NEJMoa1917338PubMed..." oder "...Abstract/FREE Full Text..." (JAMA/BMJ/Springer)
+          // Entfernt angeklebte Link-Labels und EndNote-Epub-Tags wie "[published Online First: Epub Date]|"
           let doi = rawDoi.replace(
-            /(?:Abstract(?:\s*\/\s*FREE\s*Full\s*Text)?|FREE\s*Full\s*Text|OpenUrl|Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text|Web\s*of\s*Science|Scopus)[\s\S]*$/i,
+            /(?:\[(?:published|epub|online|cited|accessed|internet)[\s\S]*$|Abstract(?:\s*\/\s*FREE\s*Full\s*Text)?|FREE\s*Full\s*Text|OpenUrl|Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text|Web\s*of\s*Science|Scopus)[\s\S]*$/i,
             ""
           );
-          doi = doi.replace(/[.,;:]+$/, "");
+          doi = doi.replace(/[.,;:|[\]]+$/, "");
           while (doi.endsWith(")")) {
             const openCount = (doi.match(/\(/g) || []).length;
             const closeCount = (doi.match(/\)/g) || []).length;
@@ -1010,10 +1010,17 @@
           if (apaMatch && apaMatch.index < rest.length * 0.7) {
             tail = rest.slice(apaMatch.index + apaMatch[0].length);
           } else {
-            // 2) Vancouver / Nature / Deutsch: nach "et al. " oder "u. a. " oder erstem ". "
+            // 2) Vancouver / Nature / Deutsch: nach "et al. " oder "u. a. " oder Konsortium-Doppelpunkt oder erstem ". "
             const etAlMatch = rest.match(/\b(?:et\s+al\.|u\.\s*a\.)\s+/i);
+            const consortiumColonMatch = !etAlMatch
+              ? rest.match(
+                  /^([^.]{5,95}?\b(?:Collaborators|Consortium|Group|Committee|Organization|Organisation|Commission|Association|Society|Institute|Network|Investigators|Initiative|Panel|Board|Task\s+Force))\s*:\s+/i
+                )
+              : null;
             if (etAlMatch) {
               tail = rest.slice(etAlMatch.index + etAlMatch[0].length);
+            } else if (consortiumColonMatch) {
+              tail = rest.slice(consortiumColonMatch[0].length);
             } else {
               // Überspringt Punkte nach einzelnen Autoren-Initialen (z. B. "Cech T. R. RNA editing..." oder "Sturm N. R., ...")
               const dotMatch = rest.match(/\.\s+(?![A-ZÄÖÜ]\.(?:\s|,|$))/);

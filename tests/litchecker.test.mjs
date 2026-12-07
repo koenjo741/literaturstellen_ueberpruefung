@@ -833,3 +833,16 @@ test("ReferenceParser handles wrapped year-range continuations (2013-\\n14. http
   assert.ok(entries[0].url && entries[0].url.includes("organdonation.nhs.uk"));
   assert.equal(entries[2].title, "Hsp90 & Co. - a holding for folding");
 });
+
+test("ReferenceParser strips EndNote [published Online First: Epub Date]|. from DOIs and handles consortium-colon authors", () => {
+  const sample = `1. Murdoch DR, Howie SRC. The global burden of lower respiratory infections. The Lancet. Infectious diseases 2018;18(11):1162-63 doi: 10.1016/S1473-
+3099(18)30407-9[published Online First: Epub Date]|.
+7. Global Burden of Disease Lower Respiratory Infections Collaborators: Estimates of the global, regional, and national morbidity. The Lancet. Infectious diseases 2018;18(11):1191-210 doi: 10.1016/S1473-3099(18)30310-4[published Online First: Epub Date]|.`;
+
+  const entries = ReferenceParser.parse(sample);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].doi, "10.1016/S1473-3099(18)30407-9");
+  assert.equal(entries[0].year, 2018);
+  assert.equal(entries[1].doi, "10.1016/S1473-3099(18)30310-4");
+  assert.equal(entries[1].title, "Estimates of the global, regional, and national morbidity");
+});
