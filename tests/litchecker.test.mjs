@@ -846,3 +846,13 @@ test("ReferenceParser strips EndNote [published Online First: Epub Date]|. from 
   assert.equal(entries[1].doi, "10.1016/S1473-3099(18)30310-4");
   assert.equal(entries[1].title, "Estimates of the global, regional, and national morbidity");
 });
+
+test("ReferenceParser normalizes Unicode hyphens (U+2010/U+2011) in words and wrapped page ranges", () => {
+  const sample = `25. Morrison, C. D., Berthoud, H. R. Neurobiology of long\u2010term obesity. Nutr Rev. 2007,65:517\u2010
+34.`;
+  const entries = ReferenceParser.parse(sample);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].num, 25);
+  assert.equal(entries[0].year, 2007);
+  assert.equal(entries[0].title, "Neurobiology of long-term obesity");
+});

@@ -585,7 +585,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.13.4</span>
+        <span class="badge-version">v1.13.5</span>
       </div>
     </header>
 
@@ -1217,6 +1217,7 @@
           const normalized = rawText
             .replace(/[\uFEFF\u200B\u200C\u200D\u00AD]/g, "")
             .replace(/\u00A0/g, " ")
+            .replace(/[\u2010\u2011]/g, "-")
             .replace(/\r\n/g, "\n")
             .replace(/\r/g, "\n");
           const lines = normalized.split("\n");
