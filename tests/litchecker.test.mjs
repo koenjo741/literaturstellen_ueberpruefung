@@ -1,0 +1,502 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+
+const htmlPath = path.resolve(import.meta.dirname, "..", "public", "index.html");
+const htmlContent = fs.readFileSync(htmlPath, "utf8");
+const scriptMatch = htmlContent.match(/<script id="lit-core">([\s\S]*?)<\/script>/);
+assert.ok(scriptMatch, "Core script block #lit-core must exist in public/index.html");
+
+const sandbox = {
+  console,
+  setTimeout,
+  clearTimeout,
+  Date,
+  Int32Array,
+  Map,
+  Set,
+  Promise,
+  DOMException,
+  encodeURIComponent,
+  URLSearchParams,
+};
+sandbox.globalThis = sandbox;
+vm.runInNewContext(scriptMatch[1], sandbox);
+
+const { TextUtils, ReferenceParser, Evaluator, ApiClient, Verifier } = sandbox.LitChecker;
+
+test("TextUtils.formatVerdictLine produces exact required output format", () => {
+  assert.equal(TextUtils.formatVerdictLine(1, true), "001 --- OK");
+  assert.equal(TextUtils.formatVerdictLine(14, false), "014 --- Manuell nachprüfen!");
+  assert.equal(TextUtils.formatVerdictLine(105, true), "105 --- OK");
+  assert.equal(TextUtils.formatVerdictLine(1000, false), "1000 --- Manuell nachprüfen!");
+});
+
+test("TextUtils.normalize handles diacritics and special European characters", () => {
+  assert.equal(TextUtils.normalize("Östgren & Straße (Ångström, Łódź)"), "ostgren strasse angstrom lodz");
+  assert.equal(TextUtils.normalize("Sørensen – Æther"), "sorensen aether");
+});
+
+test("TextUtils.titleSimilarity detects exact, substring, and divergent titles", () => {
+  assert.equal(
+    TextUtils.titleSimilarity("Machine Learning in Medicine", "machine learning in medicine!"),
+    1.0
+  );
+  assert.equal(
+    TextUtils.titleSimilarity(
+      "AI agent in healthcare",
+      "AI agent in healthcare: applications, evaluations, and future directions"
+    ),
+    0.95
+  );
+  const diffSim = TextUtils.titleSimilarity(
+    "Erfundene Studie über Quanten-Homöopathie",
+    "Dermatologist-level classification of skin cancer with deep neural networks"
+  );
+  assert.ok(diffSim < 0.4, `Expected low similarity, got ${diffSim}`);
+});
+
+test("ReferenceParser parses Vancouver numbered references, parentheses in DOI, and arXiv", () => {
+  const input = [
+    "1.\tGommers J, Hernström V. Interval cancer in the MASAI study. Lancet 2026; 407(10527):505–14. doi: 10.1016/S0140-6736(25)02464-X.",
+    "9.\tLiu Z, Guo R et al. RAAR: Retrieval Augmented Agentic Reasoning: arXiv; 2026. Verfügbar unter: https://arxiv.org/abs/2601.04853.",
+    "14.\tVaswani A, Shazeer N et al. Attention Is All You Need. In: Advances in Neural Information Processing Systems 30; 2017. S. 5998–6008.",
+  ].join("\n");
+
+  const entries = ReferenceParser.parse(input);
+  assert.equal(entries.length, 3);
+
+  assert.equal(entries[0].num, 1);
+  assert.equal(entries[0].doi, "10.1016/S0140-6736(25)02464-X");
+  assert.equal(entries[0].year, 2026);
+  assert.equal(entries[0].firstAuthor, "Gommers");
+  assert.equal(entries[0].title, "Interval cancer in the MASAI study");
+
+  assert.equal(entries[1].num, 9);
+  assert.equal(entries[1].arxivId, "2601.04853");
+  assert.equal(entries[1].s2Id, "ARXIV:2601.04853");
+  assert.equal(entries[1].title, "RAAR: Retrieval Augmented Agentic Reasoning");
+
+  assert.equal(entries[2].num, 14);
+  assert.equal(entries[2].doi, null);
+  assert.equal(entries[2].arxivId, null);
+  assert.equal(entries[2].title, "Attention Is All You Need");
+  assert.equal(entries[2].year, 2017);
+  assert.equal(entries[2].firstAuthor, "Vaswani");
+});
+
+test("ReferenceParser parses bracketed numbers and unnumbered APA bibliographies", () => {
+  const bracketed = "[7] Schulz PJ, Nakamoto K. The perils of misinformation. Nat Rev Nephrol 2022. doi: 10.1038/s41581-021-00534-z.";
+  const bEntries = ReferenceParser.parse(bracketed);
+  assert.equal(bEntries.length, 1);
+  assert.equal(bEntries[0].num, 7);
+  assert.equal(bEntries[0].doi, "10.1038/s41581-021-00534-z");
+
+  const apa = [
+    "Rajkomar, A., Dean, J., & Kohane, I. (2019). Machine Learning in Medicine. New England Journal of Medicine, 380(14), 1347-1358. https://doi.org/10.1056/NEJMra1814259",
+    "",
+    "Weiner, S. J. (2022). Contextualizing care: An essential and measurable clinical competency. Patient Education and Counseling, 105(3), 594-598.",
+  ].join("\n");
+
+  const apaEntries = ReferenceParser.parse(apa);
+  assert.equal(apaEntries.length, 2);
+  assert.equal(apaEntries[0].num, 1);
+  assert.equal(apaEntries[0].year, 2019);
+  assert.equal(apaEntries[0].firstAuthor, "Rajkomar");
+  assert.equal(apaEntries[0].title, "Machine Learning in Medicine");
+  assert.equal(apaEntries[0].doi, "10.1056/NEJMra1814259");
+
+  assert.equal(apaEntries[1].num, 2);
+  assert.equal(apaEntries[1].year, 2022);
+  assert.equal(apaEntries[1].firstAuthor, "Weiner");
+  assert.equal(apaEntries[1].title, "Contextualizing care: An essential and measurable clinical competency");
+});
+
+test("Evaluator flags hallucinated titles, wrong years, and wrong authors", () => {
+  const entry = {
+    num: 1,
+    title: "Dermatologist-level classification of skin cancer with deep neural networks",
+    year: 2017,
+    firstAuthor: "Esteva",
+  };
+
+  const goodCand = {
+    source: "Semantic Scholar",
+    titles: ["Dermatologist-level classification of skin cancer with deep neural networks"],
+    years: new Set([2017]),
+    authors: ["Andre Esteva", "Brett Kuprel"],
+  };
+  assert.equal(Evaluator.evaluate(entry, goodCand, "Semantic Scholar").ok, true);
+
+  // Within +/- 1 year tolerance -> still OK
+  const yearTolCand = { ...goodCand, years: new Set([2018]) };
+  assert.equal(Evaluator.evaluate(entry, yearTolCand, "Semantic Scholar").ok, true);
+
+  // Wrong year (>1 year off) -> flagged
+  const badYear = Evaluator.evaluate(entry, { ...goodCand, years: new Set([2022]) }, "Semantic Scholar");
+  assert.equal(badYear.ok, false);
+  assert.equal(badYear.status, "jahr_abweichend");
+
+  // Wrong author -> flagged
+  const badAuthor = Evaluator.evaluate(entry, { ...goodCand, authors: ["John Doe"] }, "Semantic Scholar");
+  assert.equal(badAuthor.ok, false);
+  assert.equal(badAuthor.status, "autor_abweichend");
+
+  // Wrong title -> flagged
+  const badTitle = Evaluator.evaluate(
+    entry,
+    { ...goodCand, titles: ["Completely unrelated paper about quantum computing"] },
+    "Semantic Scholar"
+  );
+  assert.equal(badTitle.ok, false);
+  assert.equal(badTitle.status, "titel_abweichend");
+});
+
+test("Verifier uses S2 primarily and falls back cleanly to Crossref on 404/429", async () => {
+  const calls = [];
+  const mockFetch = async (url) => {
+    calls.push(url);
+    if (url.includes("api.semanticscholar.org")) {
+      return {
+        status: 404,
+        headers: new Map(),
+        json: async () => ({}),
+      };
+    }
+    if (url.includes("api.crossref.org")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          message: {
+            title: ["Machine Learning in Medicine"],
+            issued: { "date-parts": [[2019, 4, 4]] },
+            author: [{ given: "Alvin", family: "Rajkomar" }],
+          },
+        }),
+      };
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+
+  const client = new ApiClient({ apiKey: "test-key", fetchImpl: mockFetch });
+  client.sleep = async () => {}; // fast test
+
+  const [entry] = ReferenceParser.parse(
+    "2. Rajkomar A, Dean J, Kohane I. Machine Learning in Medicine. NEJM 2019. doi: 10.1056/NEJMra1814259."
+  );
+
+  const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(verdict.ok, true);
+  assert.equal(verdict.source, "Crossref");
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].includes("api.semanticscholar.org/graph/v1/paper/DOI%3A10.1056"));
+  assert.ok(calls[1].includes("api.crossref.org/works/10.1056"));
+});
+
+test("Evaluator.bestByTitle prefers matching year and author on identical titles", () => {
+  const entry = {
+    num: 3,
+    title: "Attention Is All You Need",
+    year: 2017,
+    firstAuthor: "Vaswani",
+  };
+  const reprint2025 = {
+    source: "Crossref",
+    titles: ["Attention Is All You Need"],
+    years: new Set([2025]),
+    authors: ["Some Other Author"],
+  };
+  const original2017 = {
+    source: "Crossref",
+    titles: ["Attention Is All You Need"],
+    years: new Set([2017]),
+    authors: ["Ashish Vaswani", "Noam Shazeer"],
+  };
+  const chosen = Evaluator.bestByTitle(entry, [reprint2025, original2017]);
+  assert.equal(chosen, original2017);
+});
+
+test("ReferenceParser handles Nature Medicine PDF page 4 (line-wrapped DOIs, short citations, noise lines)", () => {
+  const naturePage4 = `
+References
+1. Utah Office of Artificial Intelligence Policy. UTAH
+https://go.nature.com/48bEjFJ (2026).
+2. Ehsan, U. et al. Proc. 2026 CHI Conference on Human
+Factors in Computing Systems https://doi.org/10.1145/
+3772318.3791081 (2026).
+3. Wilson, C. ABC News https://go.nature.com/48JcpkE
+(24 September 2026).
+4. Zhang, H. G. et al. Science 394, eaeg6779 https://doi.org/
+10.1126/science.aeg6779 (2026).
+5. Collaco, B. G. et al. npj Digit. Med. 9, 345 https://doi.org/
+10.1038/s41746-026-02517-5 (2026).
+6. Department of Planning, Development and Information.
+National Health Commission of the People’s Republic of
+China https://go.nature.com/4esxAeh (4 November 2025).
+7. Singapore Infocomm Media Development Authority. IM
+https://go.nature.com/4C8nQQy (22 January 2026).
+8. Singapore Infocomm Media Development Authority. IM
+https://go.nature.com/4j8brV1 (14 October 2026).
+9. Bedi, S. et al. Preprint at https://doi.org/10.48550/
+arxiv.2604.09937 (2026).
+Fig. 3 | Who is in control? Hospitals are already using AI tools to coordinate patient care.
+CREDIT: OCTAVIO JONES/TAMPA BAY TIM
+`;
+
+  const entries = ReferenceParser.parse(naturePage4);
+  assert.equal(entries.length, 9);
+
+  // #1 Web link
+  assert.equal(entries[0].num, 1);
+  assert.equal(entries[0].url, "https://go.nature.com/48bEjFJ");
+  assert.equal(entries[0].year, 2026);
+
+  // #2 Line-wrapped DOI + Proc. short citation
+  assert.equal(entries[1].num, 2);
+  assert.equal(entries[1].doi, "10.1145/3772318.3791081");
+  assert.equal(entries[1].firstAuthor, "Ehsan");
+  assert.equal(entries[1].year, 2026);
+  assert.equal(entries[1].isShortCitation, true);
+  assert.equal(entries[1].title, null);
+
+  // #3 Date inside parentheses (24 September 2026)
+  assert.equal(entries[2].num, 3);
+  assert.equal(entries[2].year, 2026);
+  assert.equal(entries[2].url, "https://go.nature.com/48JcpkE");
+
+  // #4 Line-wrapped DOI after doi.org/ + Science short citation
+  assert.equal(entries[3].num, 4);
+  assert.equal(entries[3].doi, "10.1126/science.aeg6779");
+  assert.equal(entries[3].firstAuthor, "Zhang");
+  assert.equal(entries[3].year, 2026);
+  assert.equal(entries[3].isShortCitation, true);
+  assert.equal(entries[3].title, null);
+
+  // #5 npj Digit. Med. short citation
+  assert.equal(entries[4].num, 5);
+  assert.equal(entries[4].doi, "10.1038/s41746-026-02517-5");
+  assert.equal(entries[4].firstAuthor, "Collaco");
+  assert.equal(entries[4].year, 2026);
+  assert.equal(entries[4].isShortCitation, true);
+  assert.equal(entries[4].title, null);
+
+  // #9 DataCite arXiv DOI + trailing Fig. 3 / CREDIT stripped
+  assert.equal(entries[8].num, 9);
+  assert.equal(entries[8].doi, "10.48550/arxiv.2604.09937");
+  assert.equal(entries[8].arxivId, "2604.09937");
+  assert.equal(entries[8].s2Id, "ARXIV:2604.09937");
+  assert.equal(entries[8].firstAuthor, "Bedi");
+  assert.equal(entries[8].year, 2026);
+  assert.equal(entries[8].isShortCitation, true);
+  assert.equal(entries[8].title, null);
+  assert.ok(!entries[8].raw.includes("Fig. 3"), "Figure caption should not bleed into last reference");
+});
+
+test("Verifier falls back to DataCite for 10.48550/arxiv DOIs and verifies author+year on short citations", async () => {
+  const mockFetch = async (url) => {
+    if (url.includes("api.semanticscholar.org") || url.includes("api.crossref.org")) {
+      return { status: 404, headers: new Map(), json: async () => ({}) };
+    }
+    if (url.includes("api.datacite.org/dois/")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          data: {
+            attributes: {
+              titles: [{ title: "HealthAdminBench: Evaluating Computer-Use Agents" }],
+              publicationYear: 2026,
+              creators: [{ givenName: "Sujana", familyName: "Bedi" }],
+            },
+          },
+        }),
+      };
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+
+  const client = new ApiClient({ apiKey: "test", fetchImpl: mockFetch });
+  client.sleep = async () => {};
+
+  const [entry] = ReferenceParser.parse(
+    "9. Bedi, S. et al. Preprint at https://doi.org/10.48550/\narxiv.2604.09937 (2026)."
+  );
+  const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(verdict.ok, true);
+  assert.equal(verdict.source, "DataCite");
+
+  // Fabricated author on same short citation MUST still fail!
+  const [fakeEntry] = ReferenceParser.parse(
+    "9. Mustermann, M. et al. Preprint at https://doi.org/10.48550/arxiv.2604.09937 (2026)."
+  );
+  const fakeVerdict = await Verifier.checkEntry(fakeEntry, client, { useCrossrefFallback: true });
+  assert.equal(fakeVerdict.ok, false);
+  assert.equal(fakeVerdict.status, "autor_abweichend");
+});
+
+test("ReferenceParser handles thesis PDF headers, wrapped years/volumes, year ranges in titles, and trailing appendix", () => {
+  const thesisText = `
+22. April 2026 AK121271  79/105
+11. References
+1. Wu B, Song F, Han X, et al. Global, regional and national epidemiology of acute
+myeloid leukemia (1990-2021): a statistical analysis of incidence, mortality, and
+DALYs. Ann Med 2025; 57: 2557507.
+22. Skopek R, Palusińska M, Kaczor-Keller K, et al. Choosing the right cell line for acute
+myeloid leukemia (AML) research. Int J Mol Sci; 24. Epub ahead of print March 11,
+2023. DOI: 10.3390/ijms24065377.
+July 2, 2025 Samuel Hammer, BSc.  73/83
+98. LoCastro M, Wang Y, Sanapala C, et al. Patient preferences, regret, and health-
+related quality of life among older adults with acute myeloid leukemia. Cancer 2023.
+123. Gennheimer V, Akhoundova D, Hoffmann M, et al. Adherence to Multidisciplinary Tumor
+Board Recommendations. Cancers (Basel);
+17. Epub ahead of print April 11, 2025. DOI: 10.3390/cancers17081297.
+12. Appendix
+12.1. Glossary
+AI Artificial intelligence
+`;
+
+  const entries = ReferenceParser.parse(thesisText);
+  assert.equal(entries.length, 4);
+
+  // #1: Year-range (1990-2021) in title must NOT override publication year 2025
+  assert.equal(entries[0].num, 1);
+  assert.equal(entries[0].year, 2025);
+  assert.equal(entries[0].firstAuthor, "Wu");
+
+  // #22: Wrapped "2023. DOI: ..." stays attached to #22
+  assert.equal(entries[1].num, 22);
+  assert.equal(entries[1].year, 2023);
+  assert.equal(entries[1].doi, "10.3390/ijms24065377");
+
+  // #98: Page header stripped + hyphenated wrap joined cleanly
+  assert.equal(entries[2].num, 98);
+  assert.ok(entries[2].title.includes("health-related"));
+  assert.ok(!entries[2].raw.includes("Samuel Hammer"));
+
+  // #123: Wrapped volume "17. Epub..." stays attached to #123, Appendix stops parsing
+  assert.equal(entries[3].num, 123);
+  assert.equal(entries[3].year, 2025);
+  assert.equal(entries[3].doi, "10.3390/cancers17081297");
+  assert.ok(!entries[3].raw.includes("Glossary"));
+});
+
+test("ReferenceParser handles German 'u. a.', single-author comma in title, Medline journal year, syllable hyphenation, and PMCID", () => {
+  const poljoVoigt = `
+14. August 2020   62/67
+7. Literaturverzeichnis
+2. Kelly T, Yang W, Chen C-S, Reynolds K, He J. Global burden of obesity in 2005
+and projections to 2030. Int J Obes 2005. September 2008;32(9):1431–7.
+4. Padwal R, Klarenbach S, Wiebe N, Birch D, Karmali S, Manns B, u. a. Bar-
+iatric surgery: a systematic review and network meta-analysis of randomized trials. Obes
+Rev. 2011;12(8):602–21.
+10. Eknoyan G. A History of Obesity, or How What Was Good Became Ugly and Then
+Bad. Adv Chronic Kidney Dis. 1. Oktober 2006;13(4):421–7.
+11. Rodgers S, Goss A, u. a. JAW WIR-
+ING IN TREATMENT OF OBESITY. The Lancet. 11. Juni 1977;309(8024):1221–3.
+20. Arterburn DE, Courcoulas AP. Bariatric surgery for obesity and metabolic condi-
+tions in adults. The BMJ [Internet]. 27. August 2014 [zitiert 16. Februar 2020];349.
+Verfügbar unter: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4707708/
+`;
+
+  const entries = ReferenceParser.parse(poljoVoigt);
+  assert.equal(entries.length, 5);
+
+  // #2: Int J Obes 2005. September 2008; -> year must be 2008, not 2005
+  assert.equal(entries[0].num, 2);
+  assert.equal(entries[0].year, 2008);
+  assert.equal(entries[0].firstAuthor, "Kelly");
+
+  // #4: German "u. a." + syllable hyphenation "Bar-\niatric" -> "Bariatric"
+  assert.equal(entries[1].num, 4);
+  assert.equal(entries[1].firstAuthor, "Padwal");
+  assert.ok(entries[1].title.startsWith("Bariatric surgery: a systematic review"));
+  assert.equal(entries[1].year, 2011);
+
+  // #10: Single author with comma inside title -> firstAuthor must be "Eknoyan", not "Obesity"
+  assert.equal(entries[2].num, 10);
+  assert.equal(entries[2].firstAuthor, "Eknoyan");
+  assert.equal(entries[2].year, 2006);
+
+  // #11: ALL-CAPS syllable break "WIR-\nING" -> "WIRING"
+  assert.equal(entries[3].num, 11);
+  assert.equal(entries[3].title, "JAW WIRING IN TREATMENT OF OBESITY");
+
+  // #20: PMC URL -> s2Id "PMCID:PMC4707708" + "condi-\ntions" -> "conditions"
+  assert.equal(entries[4].num, 20);
+  assert.equal(entries[4].pmcId, "PMC4707708");
+  assert.equal(entries[4].s2Id, "PMCID:PMC4707708");
+  assert.ok(entries[4].title.includes("conditions in adults"));
+});
+
+test("ReferenceParser handles NEJM space-hyphens, wrapped page ranges, headers, and JAMA standalone numbers + glued DOIs", () => {
+  const nejmSample = `
+References
+9. Reynolds JC, Grunau BE, Rittenberg -
+er JC, Callaway CW. Association between duration of
+resuscitation and favorable outcome af -
+ter out-of-hospital cardiac arrest. Circulation 2016; 134: 2084-
+94.
+10. Burns B, Marschner IC, Buscher H, et
+al. Expedited transfer from the scene for
+refractory out-of-hospital cardiac arrest in
+Australia: a prospective, multicentre, par-
+allel, open label, randomised clinical tri -
+al. Lancet Respir Med 2025; 13: 921-32.
+The New England Journal of Medicine is produced by NEJM Group, a division of the Massachusetts Medical Society.
+Downloaded from nejm.org at Medizinische Universitaet Wien on December 7, 2026.
+n engl j med 395;22 nejm.org December 3, 2026 2200
+Prehospital Life Support during Cardiac Arrest
+Copyright © 2026 Massachusetts Medical Society.
+`;
+
+  const nejmEntries = ReferenceParser.parse(nejmSample);
+  assert.equal(nejmEntries.length, 2);
+  assert.equal(nejmEntries[0].num, 9);
+  assert.equal(nejmEntries[0].year, 2016);
+  assert.ok(nejmEntries[0].title.includes("after out-of-hospital"));
+  assert.equal(nejmEntries[1].num, 10);
+  assert.equal(nejmEntries[1].year, 2025);
+  assert.ok(nejmEntries[1].title.includes("clinical trial"));
+
+  const jamaSample = `5.
+Pingali \u00A0C\uFEFF, Yankey \u00A0D\uFEFF, Elam-Evans \u00A0LD\uFEFF, \u00A0et al. \u00A0Vaccination coverage among adolescents aged 13-17 years.\u00A0\uFEFF \u00A0MMWR Morb Mortal Wkly Rep. 2026;75(34):530-538. doi:10.15585/mmwr.mm7534a1PubMed, opens in a new tabGoogle Scholar, opens in a new tabCrossref
+6.
+Iversen \u00A0OE\uFEFF, Miranda \u00A0MJ\uFEFF, \u00A0et al. \u00A0Immunogenicity of the 9-valent HPV vaccine.\u00A0\uFEFF \u00A0JAMA. 2016;316(22):2411-2421. doi:10.1001/jama.2016.17615
+ArticlePubMed, opens in a new tabGoogle Scholar, opens in a new tabCrossref
+10.
+O’Leary \u00A0ST\uFEFF; Committee on Infectious Diseases. \u00A0Recommended childhood immunization schedule.\u00A0\uFEFF \u00A0Pediatrics. 2026;157(3):e2025075754. doi:10.1542/peds.2025-075754PubMed, opens in a new tabGoogle Scholar, opens in a new tabCrossref`;
+
+  const jamaEntries = ReferenceParser.parse(jamaSample);
+  assert.equal(jamaEntries.length, 3);
+  assert.equal(jamaEntries[0].num, 5);
+  assert.equal(jamaEntries[0].doi, "10.15585/mmwr.mm7534a1");
+  assert.equal(jamaEntries[0].firstAuthor, "Pingali");
+  assert.equal(jamaEntries[1].num, 6);
+  assert.equal(jamaEntries[1].doi, "10.1001/jama.2016.17615");
+  assert.ok(!jamaEntries[1].raw.includes("ArticlePubMed"));
+  assert.equal(jamaEntries[2].num, 10);
+  assert.equal(jamaEntries[2].firstAuthor, "O’Leary");
+  assert.equal(jamaEntries[2].doi, "10.1542/peds.2025-075754");
+});
+
+test("Security: public/index.html contains no hardcoded Semantic Scholar API key", () => {
+  assert.equal(sandbox.LitChecker.CONFIG.DEFAULT_S2_API_KEY, "");
+  assert.ok(!htmlContent.includes("s2k-"), "Published HTML must never embed a hardcoded s2k- API key");
+});
+
+test("Netlify Function s2-proxy validates methods and query parameters", async () => {
+  const { default: handler, config } = await import("../netlify/functions/s2-proxy.mjs");
+  assert.deepEqual(config.path, ["/api/s2/paper", "/api/s2/search"]);
+
+  const postResp = await handler(new Request("https://example.netlify.app/api/s2/paper", { method: "POST" }));
+  assert.equal(postResp.status, 405);
+
+  const missingIdResp = await handler(new Request("https://example.netlify.app/api/s2/paper"));
+  assert.equal(missingIdResp.status, 400);
+
+  const missingQueryResp = await handler(new Request("https://example.netlify.app/api/s2/search"));
+  assert.equal(missingQueryResp.status, 400);
+});

@@ -1,0 +1,1922 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Literaturstellen-Prüfer (Semantic Scholar &amp; Crossref)</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #dce2ec;
+      --border-strong: #c2ccd9;
+      --text: #162032;
+      --text-muted: #556277;
+      --accent: #1d4ed8;
+      --accent-hover: #1e40af;
+      --accent-soft: #eff6ff;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --ok-border: #86efac;
+      --warn: #b91c1c;
+      --warn-bg: #fee2e2;
+      --warn-border: #fca5a5;
+      --info: #0369a1;
+      --info-bg: #e0f2fe;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.04);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 18px 56px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    header .subtitle {
+      margin: 4px 0 0;
+      color: var(--text-muted);
+      font-size: 0.94rem;
+    }
+
+    .badge-version {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid #bfdbfe;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+
+    label.field-label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    textarea#inputRefs {
+      width: 100%;
+      min-height: 220px;
+      padding: 12px 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.48;
+      color: var(--text);
+      background: var(--surface-alt);
+      resize: vertical;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    textarea#inputRefs:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+      background: #ffffff;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 9px 16px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-danger {
+      background: #dc2626;
+      color: #ffffff;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: #b91c1c;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-alt);
+      border-color: #94a3b8;
+    }
+
+    .btn-sm {
+      font-size: 0.82rem;
+      padding: 6px 11px;
+    }
+
+    .hint-inline {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    details.settings {
+      margin-top: 14px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    details.settings summary {
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .setting-item input[type="text"],
+    .setting-item input[type="password"],
+    .setting-item input[type="number"] {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+
+    .setting-item .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 24px;
+      font-size: 0.88rem;
+    }
+
+    .progress-wrap {
+      display: none;
+      margin-top: 14px;
+    }
+
+    .progress-wrap.active {
+      display: block;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+
+    .api-notice {
+      display: none;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--info-bg);
+      color: var(--info);
+      font-size: 0.84rem;
+    }
+
+    .api-notice.active {
+      display: block;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .kpi-ok .kpi-value {
+      color: var(--ok);
+    }
+
+    .kpi-warn .kpi-value {
+      color: var(--warn);
+    }
+
+    .output-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .output-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    pre#plainOutput {
+      margin: 0;
+      padding: 14px;
+      min-height: 200px;
+      max-height: 600px;
+      overflow: auto;
+      background: #0f172a;
+      color: #f1f5f9;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      line-height: 1.6;
+      white-space: pre;
+    }
+
+    .filter-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .filter-tab {
+      font-size: 0.8rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-muted);
+    }
+
+    .filter-tab.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .details-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 600px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .detail-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 13px;
+      background: var(--surface-alt);
+    }
+
+    .detail-item.status-ok {
+      border-left: 4px solid var(--ok);
+    }
+
+    .detail-item.status-warn {
+      border-left: 4px solid var(--warn);
+      background: #fff8f8;
+    }
+
+    .detail-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .ref-num {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.88rem;
+    }
+
+    .pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+
+    .pill-ok {
+      background: var(--ok-bg);
+      color: var(--ok);
+      border-color: var(--ok-border);
+    }
+
+    .pill-warn {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border-color: var(--warn-border);
+    }
+
+    .pill-source {
+      background: #e2e8f0;
+      color: #334155;
+      font-weight: 600;
+    }
+
+    .detail-reason {
+      font-size: 0.84rem;
+      color: var(--text);
+      margin: 4px 0;
+    }
+
+    .detail-raw {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin: 4px 0 6px;
+      word-break: break-word;
+    }
+
+    .detail-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.8rem;
+    }
+
+    .detail-links a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .detail-links a:hover {
+      text-decoration: underline;
+    }
+
+    .empty-state {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      text-align: center;
+      padding: 36px 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Literaturstellen-Prüfer</h1>
+        <p class="subtitle">
+          Prüft Literaturverzeichnisse gegen die Semantic Scholar API (mit Crossref-Gegenprüfung auf Titel, Jahr &amp; Erstautor).
+        </p>
+      </div>
+      <span class="badge-version">v1.5.0</span>
+    </header>
+
+    <section class="card">
+      <label class="field-label" for="inputRefs">Literaturverzeichnis einfügen (Paste)</label>
+      <textarea
+        id="inputRefs"
+        placeholder="Beliebiges Literaturverzeichnis hier einfügen (nummeriert z. B. '1. Autor...' oder '[1] ...' oder unnummeriert im APA-/Harvard-Stil)..."
+        spellcheck="false"
+      ></textarea>
+
+      <div class="toolbar">
+        <div class="btn-group">
+          <button id="btnVerify" class="btn-primary" type="button">Literaturstellen prüfen</button>
+          <button id="btnCancel" class="btn-danger" type="button" disabled>Abbrechen</button>
+          <button id="btnSample" class="btn-secondary" type="button">Beispiel laden</button>
+          <button id="btnClear" class="btn-secondary" type="button">Leeren</button>
+        </div>
+        <span id="parsedCount" class="hint-inline">0 Literaturstellen erkannt</span>
+      </div>
+
+      <details class="settings">
+        <summary>API- &amp; Prüf-Einstellungen</summary>
+        <div class="settings-grid">
+          <div class="setting-item">
+            <label class="field-label" for="apiKeyInput">Semantic Scholar API-Key (optional, sonst Netlify-Server-Key)</label>
+            <input id="apiKeyInput" type="password" autocomplete="off" placeholder="Optionaler eigener S2-API-Key" />
+          </div>
+          <div class="setting-item">
+            <label class="field-label" for="thresholdInput">Titel-Ähnlichkeitsschwelle (0.50 – 1.00)</label>
+            <input id="thresholdInput" type="number" min="0.5" max="1.0" step="0.05" value="0.85" />
+          </div>
+          <div class="setting-item">
+            <label class="checkbox-row">
+              <input id="crossrefFallbackInput" type="checkbox" checked />
+              <span>Crossref als Gegenprüfung / Fallback nutzen</span>
+            </label>
+          </div>
+        </div>
+      </details>
+
+      <div id="progressWrap" class="progress-wrap" aria-live="polite">
+        <div class="progress-meta">
+          <span id="progressLabel">Vorbereitung...</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div id="progressBarFill" class="progress-bar-fill"></div>
+        </div>
+      </div>
+
+      <div id="apiNotice" class="api-notice" role="status"></div>
+    </section>
+
+    <section class="kpi-grid" aria-label="Zusammenfassung">
+      <div class="kpi">
+        <div class="kpi-label">Geprüft</div>
+        <div id="kpiTotal" class="kpi-value">0</div>
+      </div>
+      <div class="kpi kpi-ok">
+        <div class="kpi-label">OK</div>
+        <div id="kpiOk" class="kpi-value">0</div>
+      </div>
+      <div class="kpi kpi-warn">
+        <div class="kpi-label">Manuell nachprüfen!</div>
+        <div id="kpiWarn" class="kpi-value">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Laufzeit</div>
+        <div id="kpiDuration" class="kpi-value">–</div>
+      </div>
+    </section>
+
+    <section class="output-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Ergebnisliste</h2>
+          <div class="btn-group">
+            <button id="btnCopy" class="btn-secondary btn-sm" type="button" disabled>Kopieren</button>
+            <button id="btnDownload" class="btn-secondary btn-sm" type="button" disabled>.txt speichern</button>
+          </div>
+        </div>
+        <pre id="plainOutput">Noch keine Prüfung gestartet.</pre>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Prüfdetails</h2>
+          <div class="filter-tabs" role="tablist">
+            <button class="filter-tab active" data-filter="all" type="button">Alle</button>
+            <button class="filter-tab" data-filter="warn" type="button">Manuell nachprüfen!</button>
+            <button class="filter-tab" data-filter="ok" type="button">OK</button>
+          </div>
+        </div>
+        <div id="detailsList" class="details-list">
+          <div class="empty-state">Füge oben ein Literaturverzeichnis ein und klicke auf „Literaturstellen prüfen“.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Kernlogik (modular, rein funktional / testbar) -->
+  <script id="lit-core">
+    (function (global) {
+      "use strict";
+
+      const CONFIG = Object.freeze({
+        DEFAULT_S2_API_KEY: "",
+        S2_PROXY_PAPER_URL: "/api/s2/paper",
+        S2_PROXY_SEARCH_URL: "/api/s2/search",
+        S2_PAPER_URL: "https://api.semanticscholar.org/graph/v1/paper",
+        S2_SEARCH_URL: "https://api.semanticscholar.org/graph/v1/paper/search",
+        S2_FIELDS: "paperId,title,year,externalIds,authors",
+        CROSSREF_URL: "https://api.crossref.org/works",
+        DATACITE_URL: "https://api.datacite.org/dois",
+        DEFAULT_TITLE_THRESHOLD: 0.85,
+        YEAR_TOLERANCE: 1,
+        S2_GAP_WITH_KEY_MS: 1500,
+        S2_GAP_NO_KEY_MS: 3000,
+        S2_COOLDOWN_MS: 30000,
+        CROSSREF_GAP_MS: 250,
+        DATACITE_GAP_MS: 250,
+      });
+
+      const CHAR_TRANSLIT = Object.freeze({
+        "ß": "ss",
+        "ø": "o",
+        "Ø": "o",
+        "æ": "ae",
+        "Æ": "ae",
+        "œ": "oe",
+        "Œ": "oe",
+        "ł": "l",
+        "Ł": "l",
+        "đ": "d",
+        "Đ": "d",
+      });
+
+      const TextUtils = {
+        normalize(str) {
+          if (!str) return "";
+          const replaced = String(str).replace(/[ßøØæÆœŒłŁđĐ]/g, (ch) => CHAR_TRANSLIT[ch] || ch);
+          return replaced
+            .normalize("NFKD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, " ")
+            .trim();
+        },
+
+        cleanMarkup(str) {
+          if (!str) return "";
+          const noTags = String(str).replace(/<[^>]+>/g, " ");
+          const decoded = noTags
+            .replace(/&amp;/g, "&")
+            .replace(/&lt;/g, "<")
+            .replace(/&gt;/g, ">")
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/&nbsp;/g, " ");
+          return decoded.replace(/\s+/g, " ").trim();
+        },
+
+        /**
+         * Iterative Ratcliff/Obershelp similarity (compatible with Python difflib.SequenceMatcher.ratio).
+         * Time complexity: O(n * m) worst-case on short titles; zero recursion overflow risk.
+         */
+        sequenceMatcherRatio(a, b) {
+          if (!a && !b) return 1.0;
+          if (!a || !b) return 0.0;
+          if (a === b) return 1.0;
+
+          let matches = 0;
+          const stack = [[0, a.length, 0, b.length]];
+
+          while (stack.length > 0) {
+            const [alo, ahi, blo, bhi] = stack.pop();
+            let bestLen = 0;
+            let bestI = alo;
+            let bestJ = blo;
+
+            const prev = new Int32Array(bhi - blo + 1);
+            const curr = new Int32Array(bhi - blo + 1);
+
+            for (let i = alo; i < ahi; i++) {
+              const ca = a.charCodeAt(i);
+              curr.fill(0);
+              for (let j = blo; j < bhi; j++) {
+                if (ca === b.charCodeAt(j)) {
+                  const len = prev[j - blo] + 1;
+                  curr[j - blo + 1] = len;
+                  if (len > bestLen) {
+                    bestLen = len;
+                    bestI = i - len + 1;
+                    bestJ = j - len + 1;
+                  }
+                }
+              }
+              prev.set(curr);
+            }
+
+            if (bestLen > 0) {
+              matches += bestLen;
+              if (alo < bestI && blo < bestJ) {
+                stack.push([alo, bestI, blo, bestJ]);
+              }
+              if (bestI + bestLen < ahi && bestJ + bestLen < bhi) {
+                stack.push([bestI + bestLen, ahi, bestJ + bestLen, bhi]);
+              }
+            }
+          }
+
+          return (2.0 * matches) / (a.length + b.length);
+        },
+
+        titleSimilarity(a, b) {
+          const na = this.normalize(a);
+          const nb = this.normalize(b);
+          if (!na || !nb) return 0.0;
+          if (na === nb) return 1.0;
+          const [shortStr, longStr] = na.length <= nb.length ? [na, nb] : [nb, na];
+          if (shortStr.length >= 12 && longStr.includes(shortStr)) {
+            return 0.95;
+          }
+          return this.sequenceMatcherRatio(na, nb);
+        },
+
+        formatRefNumber(num) {
+          return String(num).padStart(3, "0");
+        },
+
+        formatVerdictLine(num, ok) {
+          const prefix = this.formatRefNumber(num);
+          return ok ? `${prefix} --- OK` : `${prefix} --- Manuell nachprüfen!`;
+        },
+      };
+
+      const ReferenceParser = {
+        DOI_RE: /(?:\bdoi:\s*|https?:\/\/(?:dx\.)?doi\.org\/|\b)(10\.\d{4,9}\/[^\s,;]+)/i,
+        ARXIV_RE: /(?:arxiv\.org\/(?:abs|pdf)\/|arXiv:\s*|10\.48550\/arxiv\.)(\d{4}\.\d{4,5})(?:v\d+)?/i,
+        PMC_RE: /(?:pmc\/articles\/|\b)(PMC\d{5,9})\b/i,
+        URL_RE: /(https?:\/\/[^\s,;)<>]+)/i,
+        YEAR_RE: /\b(19\d{2}|20\d{2})\b/,
+        NUMBERED_LINE_RE: /^\s*(?:\[(\d+)\]|(\d+)[.)]|\((\d+)\))\s+(.*)$/,
+        STANDALONE_NUM_RE: /^\s*(?:\[(\d+)\]|(\d+)[.)]|\((\d+)\))\s*$/,
+        PORTAL_GLUE_RE: /(?:Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text|Web\s*of\s*Science|Scopus)(?:,\s*opens in a new tab)?/i,
+        PORTAL_LINE_RE: /^(?:(?:Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text|PMC|CAS|Web\s*of\s*Science|Scopus)(?:,\s*opens in a new tab)?[\s,;|]*)+$/i,
+        COMPOUND_HYPHEN_PREFIXES: new Set([
+          "non", "pre", "post", "anti", "multi", "meta", "self", "long", "short", "real", "cross",
+          "well", "high", "low", "open", "full", "co", "re", "sub", "bi", "mid", "one", "two", "three",
+          "all", "half", "semi", "quasi", "ultra", "micro", "macro", "mini", "auto", "bio", "neuro",
+          "cardio", "gastro", "immuno", "onco", "osteo", "psycho", "radio", "socio", "health", "sickle",
+          "population", "evidence", "patient", "time", "double", "single", "cell", "gene", "drug",
+          "risk", "age", "sex", "dose", "point", "case", "follow", "roux", "en", "ai", "ml", "llm",
+          "covid", "sars", "t", "b", "x", "y", "c", "d", "e", "f", "g", "h", "k", "m", "n", "p", "r",
+          "s", "v", "w", "z", "hb", "pd", "il", "cd", "tp", "flt", "idh", "npm", "glp",
+        ]),
+        PAGE_HEADER_RE: /(?:\b\d{1,3}\s*\/\s*\d{1,3}\s*$|^(?:(?:Page|Seite)\s+)?\d{1,4}(?:\s*(?:of|von|\/)\s*\d{1,4})?$|^(?:\d+\.?\s+)?(?:References|Literaturverzeichnis|Bibliography|Quellenverzeichnis|Works Cited)$|^\d{1,2}\.\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:19|20)\d{2}\b|^Downloaded from\s+\S+|^The New England Journal of Medicine is produced by\b|^n engl j med\s+\d+)/i,
+        STOP_SECTION_RE: /^(?:Fig\.?\s*\d+\s*[|.:]|Figure\s+\d+\s*[|.:]|CREDIT:|Copyright\s*©|journal\s+archive\s+at\s+nejm\.org|nature medicine$|Year in review$|(?:\d+(?:\.\d+)*\.?\s+)?(?:Appendix|Anhang|List of Figures|List of Tables|Abbildungsverzeichnis|Tabellenverzeichnis|Glossary|Glossar|Curriculum Vitae|Lebenslauf|Eidesstattliche Erklärung|Statutory Declaration)\b)/i,
+
+        cleanDoi(rawDoi) {
+          // Entfernt angeklebte Link-Labels wie "doi:10.1056/NEJMoa1917338PubMed, opens in a new tab..." (JAMA/BMJ/Springer)
+          let doi = rawDoi.replace(/(?:Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text|Web\s*of\s*Science|Scopus)[\s\S]*$/i, "");
+          doi = doi.replace(/[.,;:]+$/, "");
+          while (doi.endsWith(")")) {
+            const openCount = (doi.match(/\(/g) || []).length;
+            const closeCount = (doi.match(/\)/g) || []).length;
+            if (closeCount > openCount) {
+              doi = doi.slice(0, -1);
+            } else {
+              break;
+            }
+          }
+          return doi;
+        },
+
+        cleanUrl(rawUrl) {
+          let url = rawUrl.replace(/[.,;:]+$/, "");
+          while (url.endsWith(")")) {
+            const openCount = (url.match(/\(/g) || []).length;
+            const closeCount = (url.match(/\)/g) || []).length;
+            if (closeCount > openCount) {
+              url = url.slice(0, -1);
+            } else {
+              break;
+            }
+          }
+          return url;
+        },
+
+        repairWrappedIds(text) {
+          return text
+            // Repariert umbrochene DOI-URLs aus schmalen PDF-Spalten, z. B. "https://doi.org/ 10.1038/..."
+            .replace(/(https?:\/\/(?:dx\.)?doi\.org\/)\s+(10\.\d{4,9}\/)/gi, "$1$2")
+            // Repariert umbrochene DOI-Suffixe nach dem Schrägstrich, z. B. "10.1145/ 3772318.3791081"
+            .replace(/(\b10\.\d{4,9}\/)\s+([a-z0-9][^\s,;)]*)/gi, "$1$2")
+            // Entfernt angeklebte JAMA/Web-Portal-Links am Zeilenende ("PubMed, opens in a new tabGoogle Scholar...")
+            .replace(/\s*(?:Article)?(?:PubMed|Google\s*Scholar|Crossref)(?:,\s*opens in a new tab)?(?:[\s,;|]*(?:Article|PubMed|Google\s*Scholar|Crossref)(?:,\s*opens in a new tab)?)*$/gi, "")
+            .trim();
+        },
+
+        isShortCitationSegment(segment) {
+          const s = (segment || "").replace(/^[ .;:,]+|[ .;:,]+$/g, "").trim();
+          if (!s) return true;
+          // "Preprint at", "Available at", "Verfügbar unter"
+          if (/^(?:preprint|available|verfügbar)\s+(?:at|unter)$/i.test(s)) return true;
+          // Konferenz-/Proceedings-Kurzangabe ohne Artikeltitel (z. B. "Proc. 2026 CHI Conference...")
+          if (/^(?:proc\.|proceedings\b)/i.test(s)) return true;
+          // Nature/Science-Kurzzitat: "<Journal> <Volume>, <Page/ArticleID>" ohne vorangehenden Artikeltitel
+          // (z. B. "Science 394, eaeg6779" oder "npj Digit. Med. 9, 345")
+          const firstSentence = s.split(/\.\s+/)[0] || "";
+          const hasLongTitleSentence = firstSentence.split(/\s+/).length >= 5 && /\.\s+[A-Z]/.test(s);
+          if (
+            !hasLongTitleSentence &&
+            /^[A-Za-zÀ-ÿ0-9.&'\-\s]{2,65}\s+\d{1,5}(?:\(\d+\))?,\s*[a-z]*\d+[a-z0-9\-–]*$/i.test(s)
+          ) {
+            return true;
+          }
+          return false;
+        },
+
+        extractTitle(rest, hasId = false) {
+          let tail = "";
+
+          // 1) APA / Harvard style: "Author, A. (2024). Title..."
+          const apaMatch = rest.match(/\((?:19|20)\d{2}[a-z]?\)\.\s+/);
+          if (apaMatch && apaMatch.index < rest.length * 0.65) {
+            tail = rest.slice(apaMatch.index + apaMatch[0].length);
+          } else {
+            // 2) Vancouver / Nature / Deutsch: nach "et al. " oder "u. a. " oder erstem ". "
+            const etAlMatch = rest.match(/\b(?:et\s+al\.|u\.\s*a\.)\s+/i);
+            if (etAlMatch) {
+              tail = rest.slice(etAlMatch.index + etAlMatch[0].length);
+            } else {
+              const dotMatch = rest.match(/\.\s+/);
+              if (!dotMatch) {
+                return { title: null, rawTitle: "", remainder: rest, isShortCitation: false };
+              }
+              tail = rest.slice(dotMatch.index + dotMatch[0].length);
+            }
+          }
+
+          // Prüfen, ob es sich um ein Kurzzitat ohne Artikeltitel handelt (z. B. Nature/Science-Stil)
+          if (hasId) {
+            const beforeUrlOrDoi = tail
+              .replace(/(?:https?:\/\/\S+|\bdoi:\s*\S+|\b10\.\d{4,9}\/\S+)[\s\S]*$/i, "")
+              .replace(/\(\s*(?:19|20)\d{2}[a-z]?\s*\)\.?\s*$/, "")
+              .trim();
+            if (this.isShortCitationSegment(beforeUrlOrDoi)) {
+              return { title: null, rawTitle: "", remainder: tail, isShortCitation: true };
+            }
+          }
+
+          // Handle quoted titles like "Title here." or „Title here.“
+          const quoteMatch = tail.match(/^[„"“]([^"”„“]{8,})[”"](?:\.|,|\s|$)/);
+          let rawTitle = "";
+          let remainder = "";
+          if (quoteMatch) {
+            rawTitle = quoteMatch[1];
+            remainder = tail.slice(quoteMatch[0].length);
+          } else {
+            // Wenn direkt eine URL im Titel-Kandidaten vorkommt, vor der URL abschneiden
+            const tailBeforeUrl = tail.replace(/\s+https?:\/\/\S+[\s\S]*$/i, "");
+            const titleMatch = tailBeforeUrl.match(/^(.+?[.?!])(?:\s|$)/);
+            rawTitle = titleMatch ? titleMatch[1] : tailBeforeUrl;
+            remainder = titleMatch ? tail.slice(rawTitle.length) : tail.slice(tailBeforeUrl.length);
+          }
+
+          const cleaned = rawTitle
+            .replace(/\[[^\]]*\]/g, "")
+            .replace(/:\s*arXiv\b.*$/i, "")
+            .replace(/^[ .;:"„“]+|[ .;:"”]+$/g, "")
+            .trim();
+
+          return {
+            title: cleaned || null,
+            rawTitle,
+            remainder,
+            isShortCitation: false,
+          };
+        },
+
+        extractYear(rest, remainder, rawTitle) {
+          const stripIds = (s) =>
+            String(s || "")
+              .replace(/https?:\/\/\S+/gi, " ")
+              .replace(/\bdoi:\s*\S+/gi, " ")
+              .replace(/\b10\.\d{4,9}\/\S+/gi, " ");
+
+          // 1) APA/Harvard-Stil: "(2024)." direkt nach Autoren
+          const apaYear = stripIds(rest).match(/\(((?:19|20)\d{2})[a-z]?\)\./);
+          if (apaYear && apaYear.index < rest.length * 0.65) {
+            return parseInt(apaYear[1], 10);
+          }
+
+          // 2) Jahr im Nachspann nach dem Titel:
+          //    Bevorzugt Vancouver/Medline-Jahr direkt vor ";" (vermeidet Journal-Jahre wie "Int J Obes 2005. Sept 2008;32...")
+          const cleanRem = stripIds(remainder);
+          const semiYear = cleanRem.match(
+            /\b((?:19|20)\d{2})(?:\s+(?:[A-ZÄÖÜa-zäöüß]{3,10}\.?(?:\s+\d{1,2})?))?\s*;/
+          );
+          if (semiYear) {
+            return parseInt(semiYear[1], 10);
+          }
+          const remParen = cleanRem.match(/\([^)]*\b((?:19|20)\d{2})[a-z]?\b[^)]*\)/);
+          if (remParen) {
+            return parseInt(remParen[1], 10);
+          }
+          const remMatch = cleanRem.match(this.YEAR_RE);
+          if (remMatch) {
+            return parseInt(remMatch[1], 10);
+          }
+
+          // 3) Fallback: Jahr im Titel oder Gesamttext (Jahresbereiche wie 1990-2021 nur falls sonst nichts existiert)
+          for (const segment of [stripIds(rawTitle), stripIds(rest)]) {
+            const m = segment.match(this.YEAR_RE);
+            if (m) {
+              return parseInt(m[1], 10);
+            }
+          }
+          return null;
+        },
+
+        extractFirstAuthor(rest) {
+          const trimmed = rest.trim();
+          if (!trimmed) return null;
+          // Nur innerhalb des Autoren-Abschnitts (vor erstem ". " bzw. "et al." / "u. a.") suchen, nie im Titel
+          const authorSegment = trimmed
+            .split(/\b(?:et\s+al\.|u\.\s*a\.)/i)[0]
+            .split(/\.\s+/)[0]
+            .trim();
+          if (!authorSegment) return null;
+
+          const firstChunk = /[,;]/.test(authorSegment)
+            ? authorSegment.split(/[,;]/)[0].trim()
+            : authorSegment;
+
+          // Nachgestellte Initialen entfernen ("Eknoyan G" -> "Eknoyan", "van der Mee FAM" -> "van der Mee")
+          const withoutInitials = firstChunk.replace(/\s+[A-ZÄÖÜ]{1,4}(?:-[A-ZÄÖÜ]{1,3})?$/, "").trim();
+          if (withoutInitials) {
+            const words = withoutInitials.split(/\s+/);
+            return words[words.length - 1].replace(/[.,;:]+$/, "");
+          }
+          const firstToken = firstChunk.match(/^([^\s,;.]+)/);
+          return firstToken ? firstToken[1].replace(/[.,;:]+$/, "") : null;
+        },
+
+        joinContinuation(prevText, nextLine) {
+          if (!prevText) return nextLine;
+          if (prevText.endsWith("/")) {
+            return prevText + nextLine;
+          }
+          if (/https?:\/\/\S+-$|10\.\d{4,9}\/\S+-$/.test(prevText)) {
+            return prevText + nextLine;
+          }
+          // Silbentrennung am Zeilenende im Blocksatz – auch mit Leerzeichen vor "-" wie im NEJM ("fibril - \n lation")
+          const hyphenEnd = prevText.match(/([A-Za-zÄÖÜäöüß]+)\s*-$/);
+          if (hyphenEnd && /^[A-Za-zÄÖÜäöüß]/.test(nextLine)) {
+            const leftWord = hyphenEnd[1];
+            const stem = prevText.slice(0, prevText.length - hyphenEnd[0].length) + leftWord;
+            const rightStartsLower = /^[a-zäöüß]/.test(nextLine);
+            const bothAllCaps = leftWord.length >= 2 && leftWord === leftWord.toUpperCase() && /^[A-ZÄÖÜ]{2,}/.test(nextLine);
+            if (bothAllCaps) {
+              return stem + nextLine;
+            }
+            if (rightStartsLower) {
+              if (this.COMPOUND_HYPHEN_PREFIXES.has(leftWord.toLowerCase())) {
+                return stem + "-" + nextLine;
+              }
+              return stem + nextLine;
+            }
+            return stem + "-" + nextLine;
+          }
+          return prevText + " " + nextLine;
+        },
+
+        parse(rawText) {
+          if (!rawText || !rawText.trim()) return [];
+          const normalized = rawText
+            .replace(/[\uFEFF\u200B\u200C\u200D\u00AD]/g, "")
+            .replace(/\u00A0/g, " ")
+            .replace(/\r\n/g, "\n")
+            .replace(/\r/g, "\n");
+          const lines = normalized.split("\n");
+
+          const cleanLines = lines.filter((l) => {
+            const t = l.trim();
+            return t && !this.PAGE_HEADER_RE.test(t) && !this.PORTAL_LINE_RE.test(t);
+          });
+
+          const hasNumbered = cleanLines.some(
+            (line) =>
+              !this.STOP_SECTION_RE.test(line.trim()) &&
+              (this.NUMBERED_LINE_RE.test(line) || this.STANDALONE_NUM_RE.test(line))
+          );
+          const rawBlocks = [];
+
+          if (hasNumbered) {
+            let skipNextRunningTitle = false;
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line) continue;
+              if (this.PAGE_HEADER_RE.test(line) || this.PORTAL_LINE_RE.test(line)) {
+                if (/^n engl j med\s+\d+/i.test(line)) {
+                  skipNextRunningTitle = true;
+                }
+                continue;
+              }
+              if (skipNextRunningTitle) {
+                skipNextRunningTitle = false;
+                if (
+                  !this.NUMBERED_LINE_RE.test(line) &&
+                  !this.STANDALONE_NUM_RE.test(line) &&
+                  !/[.;:]/.test(line) &&
+                  line.length <= 90
+                ) {
+                  continue;
+                }
+              }
+
+              if (rawBlocks.length > 0 && this.STOP_SECTION_RE.test(line)) {
+                break;
+              }
+
+              const mInline = line.match(this.NUMBERED_LINE_RE);
+              const mStandalone = !mInline ? line.match(this.STANDALONE_NUM_RE) : null;
+              if (mInline || mStandalone) {
+                const m = mInline || mStandalone;
+                const num = parseInt(m[1] || m[2] || m[3], 10);
+                const restText = mInline ? mInline[4].trim() : "";
+                const prevBlock = rawBlocks.length > 0 ? rawBlocks[rawBlocks.length - 1] : null;
+                const lastNum = prevBlock ? prevBlock.num : 0;
+                const prevEndsWithRangeDash = prevBlock ? /[-–—]\s*$/.test(prevBlock.text) : false;
+                const isWrappedPageNumber =
+                  Boolean(mStandalone && prevBlock) && (prevEndsWithRangeDash || num > lastNum + 5 || num <= lastNum);
+                const isWrappedYear = rawBlocks.length > 0 && num >= 1900 && num <= 2099 && num > lastNum + 10;
+                const isWrappedVolume =
+                  rawBlocks.length > 0 &&
+                  num <= lastNum &&
+                  (/^(?:Epub|DOI:|https?:|Available|Verfügbar|p\.|pp\.|S\.)/i.test(restText) ||
+                    (rawBlocks.length >= 10 && num < lastNum - 5));
+                if (isWrappedPageNumber || isWrappedYear || isWrappedVolume) {
+                  rawBlocks[rawBlocks.length - 1].text = this.joinContinuation(
+                    rawBlocks[rawBlocks.length - 1].text,
+                    line
+                  );
+                  continue;
+                }
+                rawBlocks.push({ num, text: restText });
+              } else if (rawBlocks.length > 0) {
+                rawBlocks[rawBlocks.length - 1].text = this.joinContinuation(
+                  rawBlocks[rawBlocks.length - 1].text,
+                  line
+                );
+              }
+            }
+          } else {
+            // Unnumbered bibliography: split by blank lines if paragraphs exist, else per line
+            const paragraphs = normalized
+              .trim()
+              .split(/\n\s*\n+/)
+              .map((p) =>
+                p
+                  .split("\n")
+                  .map((l) => l.trim())
+                  .filter((l) => l && !this.PAGE_HEADER_RE.test(l) && !this.STOP_SECTION_RE.test(l))
+                  .reduce((acc, l) => (acc ? this.joinContinuation(acc, l) : l), "")
+              )
+              .filter(Boolean);
+
+            const items =
+              paragraphs.length > 1
+                ? paragraphs
+                : cleanLines.map((l) => l.trim()).filter((l) => l && !this.STOP_SECTION_RE.test(l));
+
+            items.forEach((text, idx) => {
+              rawBlocks.push({ num: idx + 1, text });
+            });
+          }
+
+          return rawBlocks.map(({ num, text: rawJoined }) => {
+            const text = this.repairWrappedIds(rawJoined);
+            const doiMatch = text.match(this.DOI_RE);
+            const arxivMatch = text.match(this.ARXIV_RE);
+            const pmcMatch = text.match(this.PMC_RE);
+            const urlMatch = text.match(this.URL_RE);
+            const doi = doiMatch ? this.cleanDoi(doiMatch[1]) : null;
+            const arxivId = arxivMatch ? arxivMatch[1] : null;
+            const pmcId = pmcMatch ? pmcMatch[1].toUpperCase() : null;
+            const url = urlMatch ? this.cleanUrl(urlMatch[1]) : null;
+            const s2Id = arxivId && (!doi || /^10\.48550\/arxiv\./i.test(doi))
+              ? `ARXIV:${arxivId}`
+              : doi
+                ? `DOI:${doi}`
+                : arxivId
+                  ? `ARXIV:${arxivId}`
+                  : pmcId
+                    ? `PMCID:${pmcId}`
+                    : null;
+            const { title, rawTitle, remainder, isShortCitation } = this.extractTitle(text, Boolean(doi || arxivId));
+
+            return {
+              num,
+              raw: text,
+              doi,
+              arxivId,
+              pmcId,
+              url,
+              s2Id,
+              title,
+              isShortCitation,
+              year: this.extractYear(text, remainder, rawTitle),
+              firstAuthor: this.extractFirstAuthor(text),
+            };
+          });
+        },
+      };
+
+      const Evaluator = {
+        candidateFromS2(item) {
+          if (!item || !item.title) return null;
+          const years = new Set();
+          if (item.year) years.add(Number(item.year));
+          const authors = (item.authors || []).map((a) => a.name || "").filter(Boolean);
+          return {
+            source: "Semantic Scholar",
+            titles: [item.title],
+            years,
+            authors,
+          };
+        },
+
+        candidateFromCrossref(msg) {
+          if (!msg) return null;
+          const titles = (msg.title || []).map((t) => TextUtils.cleanMarkup(t)).filter(Boolean);
+          const subs = (msg.subtitle || []).map((t) => TextUtils.cleanMarkup(t)).filter(Boolean);
+          if (titles.length === 0) return null;
+          if (subs.length > 0) {
+            titles.push(`${titles[0]}: ${subs[0]}`);
+          }
+
+          const years = new Set();
+          for (const key of ["issued", "published-print", "published-online", "published"]) {
+            const parts = msg[key] && msg[key]["date-parts"];
+            if (parts && parts[0] && parts[0][0]) {
+              years.add(Number(parts[0][0]));
+            }
+          }
+
+          const authors = (msg.author || [])
+            .map((a) => `${a.given || ""} ${a.family || ""}`.trim() || a.name || "")
+            .filter(Boolean);
+
+          return {
+            source: "Crossref",
+            titles,
+            years,
+            authors,
+          };
+        },
+
+        candidateFromDataCite(payload) {
+          const attrs = payload && payload.data && payload.data.attributes;
+          if (!attrs) return null;
+          const titles = (attrs.titles || [])
+            .map((t) => TextUtils.cleanMarkup(t && t.title ? t.title : ""))
+            .filter(Boolean);
+          if (titles.length === 0) return null;
+
+          const years = new Set();
+          if (attrs.publicationYear) years.add(Number(attrs.publicationYear));
+          const authors = (attrs.creators || [])
+            .map((c) => `${c.givenName || ""} ${c.familyName || ""}`.trim() || c.name || "")
+            .filter(Boolean);
+
+          return {
+            source: "DataCite",
+            titles,
+            years,
+            authors,
+          };
+        },
+
+        bestByTitle(entry, candidates, threshold = CONFIG.DEFAULT_TITLE_THRESHOLD) {
+          const usable = (candidates || []).filter((c) => c && c.titles && c.titles.length > 0);
+          if (usable.length === 0 || !entry.title) return null;
+          let best = null;
+          let bestScore = -1;
+          const normAuthor = entry.firstAuthor ? TextUtils.normalize(entry.firstAuthor) : "";
+          for (const cand of usable) {
+            const titleSim = Math.max(...cand.titles.map((t) => TextUtils.titleSimilarity(entry.title, t)));
+            let score = titleSim;
+            if (titleSim >= threshold) {
+              if (entry.year && cand.years && cand.years.size > 0) {
+                const yearMatches = Array.from(cand.years).some(
+                  (y) => Math.abs(y - entry.year) <= CONFIG.YEAR_TOLERANCE
+                );
+                if (yearMatches) score += 0.2;
+              }
+              if (normAuthor.length >= 2 && cand.authors && cand.authors.length > 0) {
+                if (TextUtils.normalize(cand.authors.join(" ")).includes(normAuthor)) {
+                  score += 0.2;
+                }
+              }
+            }
+            if (score > bestScore) {
+              bestScore = score;
+              best = cand;
+            }
+          }
+          return best;
+        },
+
+        evaluate(entry, candidate, sourceLabel, threshold = CONFIG.DEFAULT_TITLE_THRESHOLD) {
+          if (!candidate) {
+            return {
+              ok: false,
+              status: "nicht_gefunden",
+              detail: `${sourceLabel}: kein Treffer`,
+              source: sourceLabel,
+              foundTitle: "",
+            };
+          }
+
+          const titles = candidate.titles.filter((t) => t && t.trim());
+          const foundTitle = titles[0] || "";
+          const problems = [];
+          let status = "ok";
+
+          if (entry.title && titles.length > 0) {
+            const sim = Math.max(...titles.map((t) => TextUtils.titleSimilarity(entry.title, t)));
+            if (sim < threshold) {
+              problems.push(`Titel weicht ab (Ähnlichkeit ${Math.round(sim * 100)}%)`);
+              status = "titel_abweichend";
+            }
+          }
+
+          if (entry.year && candidate.years && candidate.years.size > 0) {
+            const yearsArr = Array.from(candidate.years).sort((a, b) => a - b);
+            const yearOk = yearsArr.some((y) => Math.abs(y - entry.year) <= CONFIG.YEAR_TOLERANCE);
+            if (!yearOk) {
+              problems.push(`Jahr weicht ab (Referenz ${entry.year}, Quelle ${yearsArr.join("/")})`);
+              if (status === "ok") status = "jahr_abweichend";
+            }
+          }
+
+          if (entry.firstAuthor && candidate.authors && candidate.authors.length > 0) {
+            const normAuthor = TextUtils.normalize(entry.firstAuthor);
+            const normCandAuthors = TextUtils.normalize(candidate.authors.join(" "));
+            if (normAuthor.length >= 2 && !normCandAuthors.includes(normAuthor)) {
+              problems.push(`Erstautor '${entry.firstAuthor}' nicht in Autorenliste der Quelle`);
+              if (status === "ok") status = "autor_abweichend";
+            }
+          }
+
+          const yearsSorted = Array.from(candidate.years || []).sort((a, b) => a - b);
+          const foundDesc =
+            `'${foundTitle.slice(0, 95)}'` +
+            (yearsSorted.length > 0 ? ` (${yearsSorted.join(", ")})` : "");
+
+          if (problems.length > 0) {
+            return {
+              ok: false,
+              status,
+              detail: `${sourceLabel}: ${problems.join("; ")} -> gefunden: ${foundDesc}`,
+              source: sourceLabel,
+              foundTitle,
+            };
+          }
+
+          return {
+            ok: true,
+            status: "ok",
+            detail: `${sourceLabel}${entry.isShortCitation ? " (Kurzzitat)" : ""}: passt -> ${foundDesc}`,
+            source: sourceLabel,
+            foundTitle,
+          };
+        },
+      };
+
+      class ApiClient {
+        constructor({ apiKey = "", fetchImpl = null, onNotice = null, useS2Proxy = null } = {}) {
+          this.apiKey = (apiKey || "").trim();
+          this.fetchImpl = fetchImpl || global.fetch.bind(global);
+          this.onNotice = onNotice || (() => {});
+          this.useS2Proxy =
+            typeof useS2Proxy === "boolean"
+              ? useS2Proxy
+              : typeof global.location !== "undefined" && /^https?:$/i.test(global.location.protocol);
+          this.keyRejected = false;
+          this.lastRequestAt = { s2: 0, crossref: 0, datacite: 0 };
+          this.s2Consecutive429 = 0;
+          this.s2CooldownUntil = 0;
+          this.cache = new Map();
+        }
+
+        async sleep(ms, signal) {
+          if (ms <= 0) return;
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+              if (signal) signal.removeEventListener("abort", onAbort);
+              resolve();
+            }, ms);
+            const onAbort = () => {
+              clearTimeout(timer);
+              reject(new DOMException("Aborted", "AbortError"));
+            };
+            if (signal) {
+              if (signal.aborted) {
+                onAbort();
+              } else {
+                signal.addEventListener("abort", onAbort, { once: true });
+              }
+            }
+          });
+        }
+
+        async throttle(bucket, gapMs, signal) {
+          const elapsed = Date.now() - (this.lastRequestAt[bucket] || 0);
+          if (elapsed < gapMs) {
+            await this.sleep(gapMs - elapsed, signal);
+          }
+          this.lastRequestAt[bucket] = Date.now();
+        }
+
+        isS2InCooldown() {
+          return Date.now() < this.s2CooldownUntil;
+        }
+
+        async fetchJson(url, { bucket, headers = {}, retries = 1, signal } = {}) {
+          const cacheKey = `${bucket}:${url}`;
+          if (this.cache.has(cacheKey)) {
+            return this.cache.get(cacheKey);
+          }
+
+          let delay = 2000;
+          let lastError = "Unbekannter Fehler";
+
+          for (let attempt = 0; attempt <= retries; attempt++) {
+            const gap =
+              bucket === "s2"
+                ? this.apiKey && !this.keyRejected
+                  ? CONFIG.S2_GAP_WITH_KEY_MS
+                  : CONFIG.S2_GAP_NO_KEY_MS
+                : bucket === "datacite"
+                  ? CONFIG.DATACITE_GAP_MS
+                  : CONFIG.CROSSREF_GAP_MS;
+
+            await this.throttle(bucket, gap, signal);
+
+            const reqHeaders = { ...headers };
+            if (bucket === "s2" && this.apiKey && !this.keyRejected) {
+              reqHeaders["x-api-key"] = this.apiKey;
+            }
+
+            let resp;
+            try {
+              resp = await this.fetchImpl(url, { method: "GET", headers: reqHeaders, signal });
+            } catch (err) {
+              if (err && err.name === "AbortError") throw err;
+              lastError = bucket === "s2" ? "S2 nicht erreichbar / Rate-Limit" : (err && err.message ? err.message : "Netzwerkfehler");
+              if (attempt < retries) {
+                await this.sleep(delay, signal);
+                delay *= 2;
+                continue;
+              }
+              break;
+            }
+
+            if (resp.status === 200) {
+              if (bucket === "s2") this.s2Consecutive429 = 0;
+              const data = await resp.json();
+              this.cache.set(cacheKey, data);
+              return data;
+            }
+
+            if (resp.status === 404) {
+              const ct = (resp.headers && resp.headers.get && resp.headers.get("content-type")) || "";
+              if (bucket === "s2" && this.useS2Proxy && url.startsWith("/api/s2/") && !ct.includes("application/json")) {
+                // Kein Netlify-Proxy aktiv (z. B. reiner statischer Server) -> auf direkten S2-Aufruf wechseln
+                this.useS2Proxy = false;
+                throw new Error("PROXY_UNAVAILABLE");
+              }
+              this.cache.set(cacheKey, null);
+              return null;
+            }
+
+            if ((resp.status === 401 || resp.status === 403) && bucket === "s2" && this.apiKey && !this.keyRejected) {
+              this.keyRejected = true;
+              this.onNotice("Semantic-Scholar-Key wurde abgelehnt – es wird ohne Key weitergeprüft.");
+              continue;
+            }
+
+            if (resp.status === 429) {
+              lastError = "HTTP 429 (Rate-Limit)";
+              if (bucket === "s2") {
+                this.s2Consecutive429 += 1;
+                if (this.s2Consecutive429 >= 2) {
+                  this.s2CooldownUntil = Date.now() + CONFIG.S2_COOLDOWN_MS;
+                  this.onNotice(
+                    "Semantic Scholar meldet derzeit Rate-Limit (HTTP 429) – nutze Crossref-Fallback während der Abkühlphase."
+                  );
+                  throw new Error(lastError);
+                }
+              }
+              const retryAfter = parseFloat(resp.headers.get("Retry-After") || "");
+              const waitMs = Number.isFinite(retryAfter) ? Math.min(retryAfter * 1000, 6000) : delay;
+              await this.sleep(waitMs, signal);
+              delay *= 2;
+              continue;
+            }
+
+            if (resp.status >= 500 && resp.status < 600) {
+              lastError = `HTTP ${resp.status}`;
+              await this.sleep(delay, signal);
+              delay *= 2;
+              continue;
+            }
+
+            throw new Error(`HTTP ${resp.status}`);
+          }
+
+          throw new Error(lastError);
+        }
+
+        async lookupS2ById(s2Id, signal) {
+          if (this.isS2InCooldown()) {
+            throw new Error("S2-Cooldown aktiv (Rate-Limit)");
+          }
+          if (this.useS2Proxy) {
+            const proxyUrl = `${CONFIG.S2_PROXY_PAPER_URL}?id=${encodeURIComponent(s2Id)}&fields=${encodeURIComponent(CONFIG.S2_FIELDS)}`;
+            try {
+              const data = await this.fetchJson(proxyUrl, { bucket: "s2", signal });
+              return Evaluator.candidateFromS2(data);
+            } catch (err) {
+              if (!err || err.message !== "PROXY_UNAVAILABLE") throw err;
+            }
+          }
+          const url = `${CONFIG.S2_PAPER_URL}/${encodeURIComponent(s2Id)}?fields=${encodeURIComponent(CONFIG.S2_FIELDS)}`;
+          const data = await this.fetchJson(url, { bucket: "s2", signal });
+          return Evaluator.candidateFromS2(data);
+        }
+
+        async lookupS2ByTitle(entry, signal) {
+          if (!entry.title) return null;
+          if (this.isS2InCooldown()) {
+            throw new Error("S2-Cooldown aktiv (Rate-Limit)");
+          }
+          const query = entry.title.slice(0, 300);
+          if (this.useS2Proxy) {
+            const proxyUrl = `${CONFIG.S2_PROXY_SEARCH_URL}?query=${encodeURIComponent(query)}&fields=${encodeURIComponent(CONFIG.S2_FIELDS)}&limit=5`;
+            try {
+              const data = await this.fetchJson(proxyUrl, { bucket: "s2", signal });
+              if (!data || !Array.isArray(data.data)) return null;
+              return Evaluator.bestByTitle(entry, data.data.map((item) => Evaluator.candidateFromS2(item)));
+            } catch (err) {
+              if (!err || err.message !== "PROXY_UNAVAILABLE") throw err;
+            }
+          }
+          const url = `${CONFIG.S2_SEARCH_URL}?query=${encodeURIComponent(query)}&fields=${encodeURIComponent(CONFIG.S2_FIELDS)}&limit=5`;
+          const data = await this.fetchJson(url, { bucket: "s2", signal });
+          if (!data || !Array.isArray(data.data)) return null;
+          return Evaluator.bestByTitle(entry, data.data.map((item) => Evaluator.candidateFromS2(item)));
+        }
+
+        async lookupCrossrefByDoi(doi, signal) {
+          const url = `${CONFIG.CROSSREF_URL}/${encodeURIComponent(doi)}`;
+          const data = await this.fetchJson(url, { bucket: "crossref", signal });
+          return data && data.message ? Evaluator.candidateFromCrossref(data.message) : null;
+        }
+
+        async lookupCrossrefByTitle(entry, signal) {
+          if (!entry.title) return null;
+          const params = new URLSearchParams();
+          params.set("query.title", entry.title.slice(0, 300));
+          if (entry.firstAuthor && entry.firstAuthor.length >= 2) {
+            params.set("query.author", entry.firstAuthor.slice(0, 80));
+          }
+          params.set("rows", "10");
+          const url = `${CONFIG.CROSSREF_URL}?${params.toString()}`;
+          const data = await this.fetchJson(url, { bucket: "crossref", signal });
+          const items = data && data.message && Array.isArray(data.message.items) ? data.message.items : [];
+          return Evaluator.bestByTitle(entry, items.map((m) => Evaluator.candidateFromCrossref(m)));
+        }
+
+        async lookupDataCiteByDoi(doi, signal) {
+          const url = `${CONFIG.DATACITE_URL}/${encodeURIComponent(doi)}`;
+          const data = await this.fetchJson(url, { bucket: "datacite", signal });
+          return data ? Evaluator.candidateFromDataCite(data) : null;
+        }
+      }
+
+      const Verifier = {
+        async checkEntry(entry, client, { useCrossrefFallback = true, threshold = CONFIG.DEFAULT_TITLE_THRESHOLD, signal } = {}) {
+          const attempts = [];
+
+          const trySource = async (label, fn) => {
+            try {
+              const cand = await fn();
+              const v = Evaluator.evaluate(entry, cand, label, threshold);
+              attempts.push(v);
+              return v.ok ? v : null;
+            } catch (err) {
+              if (err && err.name === "AbortError") throw err;
+              attempts.push({
+                ok: false,
+                status: "fehler",
+                detail: `${label}: ${err && err.message ? err.message : "Fehler"}`,
+                source: label,
+                foundTitle: "",
+              });
+              return null;
+            }
+          };
+
+          // 1) Primär: Semantic Scholar API (DOI oder arXiv-ID)
+          if (entry.s2Id) {
+            const ok = await trySource("Semantic Scholar", () => client.lookupS2ById(entry.s2Id, signal));
+            if (ok) return ok;
+          }
+
+          // 2) Gegenprüfung / Fallback: Crossref (DOI) & DataCite (z. B. arXiv 10.48550/..., Zenodo)
+          if (useCrossrefFallback && entry.doi) {
+            const okCr = await trySource("Crossref", () => client.lookupCrossrefByDoi(entry.doi, signal));
+            if (okCr) return okCr;
+
+            const lastAttempt = attempts[attempts.length - 1];
+            if (!lastAttempt || lastAttempt.status === "nicht_gefunden" || lastAttempt.status === "fehler") {
+              const okDc = await trySource("DataCite", () => client.lookupDataCiteByDoi(entry.doi, signal));
+              if (okDc) return okDc;
+            }
+          }
+
+          // 3) Ohne DOI/arXiv-ID: Titelsuche (S2 -> Crossref)
+          if (!entry.s2Id && entry.title) {
+            const okS2 = await trySource("S2-Titelsuche", () => client.lookupS2ByTitle(entry, signal));
+            if (okS2) return okS2;
+
+            if (useCrossrefFallback) {
+              const okCr = await trySource("Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal));
+              if (okCr) return okCr;
+            }
+          }
+
+          // 4) arXiv / PMC ohne S2-/DataCite-Treffer: Crossref-Titelsuche als Fallback
+          if (!entry.doi && (entry.arxivId || entry.pmcId) && useCrossrefFallback && entry.title) {
+            const okCr = await trySource("Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal));
+            if (okCr) return okCr;
+          }
+
+          // Aussagekräftigsten Fehler-/Verdachtsstatus bestimmen
+          const substantive = attempts.find((a) => a.status !== "nicht_gefunden" && a.status !== "fehler");
+          const status = substantive
+            ? substantive.status
+            : attempts.some((a) => a.status === "fehler")
+              ? "fehler"
+              : "nicht_gefunden";
+
+          let detail = attempts.map((a) => a.detail).join(" | ") || "Keine prüfbare ID oder Titel erkannt.";
+          if (entry.url && !entry.doi && !entry.arxivId && status === "nicht_gefunden") {
+            detail = "Web-/Presse-/Behördenquelle ohne DOI (nicht in Fachdatenbanken indexiert) – bitte über den Link manuell prüfen.";
+          }
+          const foundTitle = (substantive && substantive.foundTitle) || "";
+
+          return {
+            ok: false,
+            status,
+            detail,
+            source: (substantive && substantive.source) || (attempts[0] && attempts[0].source) || "",
+            foundTitle,
+          };
+        },
+      };
+
+      global.LitChecker = {
+        CONFIG,
+        TextUtils,
+        ReferenceParser,
+        Evaluator,
+        ApiClient,
+        Verifier,
+      };
+    })(typeof window !== "undefined" ? window : globalThis);
+  </script>
+
+  <!-- UI-Controller -->
+  <script>
+    (function () {
+      "use strict";
+
+      const { CONFIG, TextUtils, ReferenceParser, ApiClient, Verifier } = window.LitChecker;
+
+      const SAMPLE_REFERENCES = [
+        "1.\tEsteva A, Kuprel B, Novoa RA, Ko J, Swetter SM, Blau HM et al. Dermatologist-level classification of skin cancer with deep neural networks. Nature 2017; 542(7639):115–8. doi: 10.1038/nature21056.",
+        "2.\tRajkomar A, Dean J, Kohane I. Machine Learning in Medicine. New England Journal of Medicine 2019; 380(14):1347–58. doi: 10.1056/NEJMra1814259.",
+        "3.\tVaswani A, Shazeer N, Parmar N, Uszkoreit J, Jones L, Gomez AN et al. Attention Is All You Need. In: Luxburg U von, Guyon I, Bengio S, Hrsg. Advances in Neural Information Processing Systems 30. Long Beach, CA: Curran Associates, Inc.; 2017. S. 5998–6008.",
+        "4.\tMüller K, Beispiel T. Erfundene Studie über Quanten-Homöopathie in der Allgemeinmedizin. J Fake Med 2024; 99(1):1–10. doi: 10.1038/nature21056.",
+        "5.\tMustermann M, Fantasie F. Vollständig halluzinierte Publikation ohne reale Existenz. Imaginary Journal 2025; 12(4):100–112. doi: 10.9999/nicht.existent.2025."
+      ].join("\n");
+
+      const dom = {
+        inputRefs: document.getElementById("inputRefs"),
+        btnVerify: document.getElementById("btnVerify"),
+        btnCancel: document.getElementById("btnCancel"),
+        btnSample: document.getElementById("btnSample"),
+        btnClear: document.getElementById("btnClear"),
+        btnCopy: document.getElementById("btnCopy"),
+        btnDownload: document.getElementById("btnDownload"),
+        parsedCount: document.getElementById("parsedCount"),
+        apiKeyInput: document.getElementById("apiKeyInput"),
+        thresholdInput: document.getElementById("thresholdInput"),
+        crossrefFallbackInput: document.getElementById("crossrefFallbackInput"),
+        progressWrap: document.getElementById("progressWrap"),
+        progressLabel: document.getElementById("progressLabel"),
+        progressPct: document.getElementById("progressPct"),
+        progressBarFill: document.getElementById("progressBarFill"),
+        apiNotice: document.getElementById("apiNotice"),
+        kpiTotal: document.getElementById("kpiTotal"),
+        kpiOk: document.getElementById("kpiOk"),
+        kpiWarn: document.getElementById("kpiWarn"),
+        kpiDuration: document.getElementById("kpiDuration"),
+        plainOutput: document.getElementById("plainOutput"),
+        detailsList: document.getElementById("detailsList"),
+        filterTabs: Array.from(document.querySelectorAll(".filter-tab")),
+      };
+
+      const state = {
+        results: [],
+        filter: "all",
+        abortController: null,
+        running: false,
+      };
+
+      // API-Key aus lit.py vorbelegen (oder gespeicherter Key aus localStorage)
+      try {
+        const savedKey = localStorage.getItem("litchecker_s2_api_key");
+        dom.apiKeyInput.value = savedKey !== null ? savedKey : CONFIG.DEFAULT_S2_API_KEY;
+      } catch (_) {
+        dom.apiKeyInput.value = CONFIG.DEFAULT_S2_API_KEY;
+      }
+
+      dom.apiKeyInput.addEventListener("change", () => {
+        try {
+          localStorage.setItem("litchecker_s2_api_key", dom.apiKeyInput.value.trim());
+        } catch (_) {
+          // localStorage kann im privaten Modus gesperrt sein
+        }
+      });
+
+      function updateParsedCount() {
+        const entries = ReferenceParser.parse(dom.inputRefs.value);
+        dom.parsedCount.textContent = `${entries.length} Literaturstelle${entries.length === 1 ? "" : "n"} erkannt`;
+      }
+
+      function showNotice(msg) {
+        if (!msg) {
+          dom.apiNotice.classList.remove("active");
+          dom.apiNotice.textContent = "";
+          return;
+        }
+        dom.apiNotice.textContent = msg;
+        dom.apiNotice.classList.add("active");
+      }
+
+      function setProgress(done, total, label) {
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        dom.progressLabel.textContent = label;
+        dom.progressPct.textContent = `${pct}% (${done}/${total})`;
+        dom.progressBarFill.style.width = `${pct}%`;
+      }
+
+      function renderOutputs(elapsedSec = null) {
+        const sorted = [...state.results].sort((a, b) => a.entry.num - b.entry.num);
+        const okCount = sorted.filter((r) => r.verdict.ok).length;
+        const warnCount = sorted.length - okCount;
+
+        dom.kpiTotal.textContent = String(sorted.length);
+        dom.kpiOk.textContent = String(okCount);
+        dom.kpiWarn.textContent = String(warnCount);
+        if (elapsedSec !== null) {
+          dom.kpiDuration.textContent = `${elapsedSec.toFixed(1)} s`;
+        }
+
+        if (sorted.length === 0) {
+          dom.plainOutput.textContent = "Noch keine Ergebnisse.";
+          dom.btnCopy.disabled = true;
+          dom.btnDownload.disabled = true;
+        } else {
+          dom.plainOutput.textContent = sorted
+            .map((r) => TextUtils.formatVerdictLine(r.entry.num, r.verdict.ok))
+            .join("\n");
+          dom.btnCopy.disabled = false;
+          dom.btnDownload.disabled = false;
+        }
+
+        renderDetails(sorted);
+      }
+
+      function renderDetails(sortedResults) {
+        dom.detailsList.textContent = "";
+        const filtered = sortedResults.filter((r) => {
+          if (state.filter === "ok") return r.verdict.ok;
+          if (state.filter === "warn") return !r.verdict.ok;
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "empty-state";
+          empty.textContent =
+            sortedResults.length === 0
+              ? "Füge oben ein Literaturverzeichnis ein und klicke auf „Literaturstellen prüfen“."
+              : "Keine Einträge für diesen Filter.";
+          dom.detailsList.appendChild(empty);
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        for (const { entry, verdict } of filtered) {
+          const item = document.createElement("div");
+          item.className = `detail-item ${verdict.ok ? "status-ok" : "status-warn"}`;
+
+          const top = document.createElement("div");
+          top.className = "detail-top";
+
+          const numSpan = document.createElement("span");
+          numSpan.className = "ref-num";
+          numSpan.textContent = TextUtils.formatRefNumber(entry.num);
+          top.appendChild(numSpan);
+
+          const statusPill = document.createElement("span");
+          statusPill.className = `pill ${verdict.ok ? "pill-ok" : "pill-warn"}`;
+          statusPill.textContent = verdict.ok ? "OK" : "Manuell nachprüfen!";
+          top.appendChild(statusPill);
+
+          if (verdict.source) {
+            const srcPill = document.createElement("span");
+            srcPill.className = "pill pill-source";
+            srcPill.textContent = verdict.source;
+            top.appendChild(srcPill);
+          }
+
+          item.appendChild(top);
+
+          const reason = document.createElement("div");
+          reason.className = "detail-reason";
+          reason.textContent = verdict.detail;
+          item.appendChild(reason);
+
+          const rawDiv = document.createElement("div");
+          rawDiv.className = "detail-raw";
+          rawDiv.textContent = entry.raw;
+          item.appendChild(rawDiv);
+
+          const links = document.createElement("div");
+          links.className = "detail-links";
+
+          if (entry.doi) {
+            const aDoi = document.createElement("a");
+            aDoi.href = `https://doi.org/${encodeURI(entry.doi)}`;
+            aDoi.target = "_blank";
+            aDoi.rel = "noopener noreferrer";
+            aDoi.textContent = `DOI: ${entry.doi}`;
+            links.appendChild(aDoi);
+          }
+          if (entry.arxivId) {
+            const aArxiv = document.createElement("a");
+            aArxiv.href = `https://arxiv.org/abs/${encodeURIComponent(entry.arxivId)}`;
+            aArxiv.target = "_blank";
+            aArxiv.rel = "noopener noreferrer";
+            aArxiv.textContent = `arXiv: ${entry.arxivId}`;
+            links.appendChild(aArxiv);
+          }
+          if (entry.url && !entry.doi && !entry.arxivId && /^https?:\/\//i.test(entry.url)) {
+            const aUrl = document.createElement("a");
+            aUrl.href = entry.url;
+            aUrl.target = "_blank";
+            aUrl.rel = "noopener noreferrer";
+            aUrl.textContent = "Original-Link öffnen";
+            links.appendChild(aUrl);
+          }
+
+          const scholarQuery = entry.title || entry.raw.slice(0, 140);
+          const aScholar = document.createElement("a");
+          aScholar.href = `https://scholar.google.com/scholar?q=${encodeURIComponent(scholarQuery)}`;
+          aScholar.target = "_blank";
+          aScholar.rel = "noopener noreferrer";
+          aScholar.textContent = "Google Scholar";
+          links.appendChild(aScholar);
+
+          item.appendChild(links);
+          frag.appendChild(item);
+        }
+
+        dom.detailsList.appendChild(frag);
+      }
+
+      async function runVerification() {
+        const entries = ReferenceParser.parse(dom.inputRefs.value);
+        if (entries.length === 0) {
+          showNotice("Bitte zuerst ein Literaturverzeichnis in das Eingabefeld einfügen.");
+          return;
+        }
+
+        state.running = true;
+        state.results = [];
+        state.abortController = new AbortController();
+        const { signal } = state.abortController;
+
+        dom.btnVerify.disabled = true;
+        dom.btnCancel.disabled = false;
+        dom.btnSample.disabled = true;
+        dom.btnClear.disabled = true;
+        dom.progressWrap.classList.add("active");
+        showNotice("");
+        dom.kpiDuration.textContent = "läuft…";
+        renderOutputs();
+
+        const thresholdRaw = parseFloat(dom.thresholdInput.value);
+        const threshold = Number.isFinite(thresholdRaw)
+          ? Math.min(1.0, Math.max(0.5, thresholdRaw))
+          : CONFIG.DEFAULT_TITLE_THRESHOLD;
+        const useCrossrefFallback = dom.crossrefFallbackInput.checked;
+
+        const client = new ApiClient({
+          apiKey: dom.apiKeyInput.value,
+          onNotice: (msg) => showNotice(msg),
+        });
+
+        const startedAt = performance.now();
+        let aborted = false;
+
+        try {
+          for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            setProgress(i, entries.length, `Prüfe ${TextUtils.formatRefNumber(entry.num)}…`);
+            const verdict = await Verifier.checkEntry(entry, client, {
+              useCrossrefFallback,
+              threshold,
+              signal,
+            });
+            state.results.push({ entry, verdict });
+            renderOutputs((performance.now() - startedAt) / 1000);
+          }
+          setProgress(entries.length, entries.length, "Prüfung abgeschlossen.");
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            aborted = true;
+            setProgress(state.results.length, entries.length, "Abgebrochen.");
+            showNotice("Prüfung durch Benutzer abgebrochen.");
+          } else {
+            showNotice(`Unerwarteter Fehler: ${err && err.message ? err.message : String(err)}`);
+          }
+        } finally {
+          state.running = false;
+          state.abortController = null;
+          dom.btnVerify.disabled = false;
+          dom.btnCancel.disabled = true;
+          dom.btnSample.disabled = false;
+          dom.btnClear.disabled = false;
+          if (!aborted) {
+            renderOutputs((performance.now() - startedAt) / 1000);
+          }
+        }
+      }
+
+      dom.inputRefs.addEventListener("input", updateParsedCount);
+      dom.btnVerify.addEventListener("click", runVerification);
+
+      dom.btnCancel.addEventListener("click", () => {
+        if (state.abortController) {
+          state.abortController.abort();
+        }
+      });
+
+      dom.btnSample.addEventListener("click", () => {
+        dom.inputRefs.value = SAMPLE_REFERENCES;
+        updateParsedCount();
+        showNotice("");
+      });
+
+      dom.btnClear.addEventListener("click", () => {
+        dom.inputRefs.value = "";
+        state.results = [];
+        updateParsedCount();
+        dom.progressWrap.classList.remove("active");
+        dom.kpiDuration.textContent = "–";
+        showNotice("");
+        renderOutputs();
+      });
+
+      dom.btnCopy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(dom.plainOutput.textContent);
+          const orig = dom.btnCopy.textContent;
+          dom.btnCopy.textContent = "Kopiert!";
+          setTimeout(() => {
+            dom.btnCopy.textContent = orig;
+          }, 1500);
+        } catch (_) {
+          showNotice("Kopieren in die Zwischenablage nicht möglich – bitte Text manuell markieren.");
+        }
+      });
+
+      dom.btnDownload.addEventListener("click", () => {
+        const blob = new Blob([dom.plainOutput.textContent + "\n"], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "literaturpruefung_ergebnis.txt";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+
+      dom.filterTabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          dom.filterTabs.forEach((t) => t.classList.remove("active"));
+          tab.classList.add("active");
+          state.filter = tab.dataset.filter;
+          const sorted = [...state.results].sort((a, b) => a.entry.num - b.entry.num);
+          renderDetails(sorted);
+        });
+      });
+
+      updateParsedCount();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# Lokale Test-PDFs & Vorlagen (enthalten private Arbeiten & API-Key in Vorlagen/lit.py)
+*.pdf
+Vorlagen/
+
+# Netlify & lokale Umgebung
+.netlify/
+.env
+.env.*
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
