@@ -5,7 +5,7 @@
 
   const SAMPLE_REFERENCES = [
     "1.\tEsteva A, Kuprel B, Novoa RA, Ko J, Swetter SM, Blau HM et al. Dermatologist-level classification of skin cancer with deep neural networks. Nature 2017; 542(7639):115–8. doi: 10.1038/nature21056.",
-    "2.\tRajkomar A, Dean J, Kohane I. Machine Learning in Medicine. New England Journal of Medicine 2019; 380(14):1347–58. doi: 10.1056/NEJMra1814259.",
+    "2.\tRajkomar A, Dean J, Kohane I. Machine Learning in Medicine. New England Journal of Medicine; 380(14):1347–58. doi: 10.1056/NEJMra1814259.",
     "3.\tVaswani A, Shazeer N, Parmar N, Uszkoreit J, Jones L, Gomez AN et al. Attention Is All You Need. In: Luxburg U von, Guyon I, Bengio S, Hrsg. Advances in Neural Information Processing Systems 30. Long Beach, CA: Curran Associates, Inc.; 2017. S. 5998–6008.",
     "4.\tMüller K, Beispiel T. Erfundene Studie über Quanten-Homöopathie in der Allgemeinmedizin. J Fake Med 2024; 99(1):1–10. doi: 10.1038/nature21056.",
     "5.\tMustermann M, Fantasie F. Vollständig halluzinierte Publikation ohne reale Existenz. Imaginary Journal 2025; 12(4):100–112. doi: 10.9999/nicht.existent.2025.",
