@@ -79,13 +79,20 @@
         entry.firstPage &&
         entry.year &&
         entry.firstAuthor &&
-        useCrossrefFallback &&
-        typeof client.lookupPubMedByShortCitation === "function"
+        useCrossrefFallback
       ) {
-        const okShort = await trySource("PubMed (Kurzzitat)", () =>
-          client.lookupPubMedByShortCitation(entry, signal)
-        );
-        if (okShort) return okShort;
+        if (typeof client.lookupPubMedByShortCitation === "function") {
+          const okShortPm = await trySource("PubMed (Kurzzitat)", () =>
+            client.lookupPubMedByShortCitation(entry, signal)
+          );
+          if (okShortPm) return okShortPm;
+        }
+        if (typeof client.lookupOpenAlexByShortCitation === "function") {
+          const okShortOa = await trySource("OpenAlex (Kurzzitat)", () =>
+            client.lookupOpenAlexByShortCitation(entry, signal)
+          );
+          if (okShortOa) return okShortOa;
+        }
       }
 
       // 4) arXiv / PMC / PMID ohne S2-Treffer: DataCite / OpenAlex-Direktabfrage -> Titelsuche

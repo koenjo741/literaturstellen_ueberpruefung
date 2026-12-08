@@ -258,6 +258,34 @@
       return Evaluator.bestByTitle(entry, results.map((w) => Evaluator.candidateFromOpenAlex(w)));
     }
 
+    async lookupOpenAlexByShortCitation(entry, signal) {
+      if (!entry.firstAuthor || !entry.volume || !entry.firstPage || !entry.year) return null;
+      const vol = String(entry.volume).replace(/[^A-Za-z0-9\-]/g, "");
+      const page = String(entry.firstPage).replace(/[^A-Za-z0-9\-]/g, "");
+      if (!vol || !page) return null;
+      const params = new URLSearchParams({
+        filter: `biblio.volume:${vol},biblio.first_page:${page},publication_year:${entry.year}`,
+        "per-page": "5",
+        select: "id,title,publication_year,authorships",
+      });
+      const url = `${CONFIG.OPENALEX_URL}?${params.toString()}`;
+      const data = await this.fetchJson(url, { bucket: "openalex", signal });
+      const results = data && Array.isArray(data.results) ? data.results : [];
+      const normAuthor = global.LitChecker.TextUtils.normalize(entry.firstAuthor);
+      for (const item of results) {
+        const cand = Evaluator.candidateFromOpenAlex(item);
+        if (!cand) continue;
+        if (
+          normAuthor.length >= 2 &&
+          cand.authors.length > 0 &&
+          global.LitChecker.TextUtils.normalize(cand.authors.join(" ")).includes(normAuthor)
+        ) {
+          return cand;
+        }
+      }
+      return null;
+    }
+
     async fetchPubMedSummaries(pmids, signal) {
       if (!pmids || pmids.length === 0) return [];
       const params = new URLSearchParams({

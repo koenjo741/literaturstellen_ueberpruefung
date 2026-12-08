@@ -1353,3 +1353,39 @@ The authors declare no competing interest.`;
   assert.equal(v1.ok, true);
   assert.equal(v1.source, "PubMed (Kurzzitat)");
 });
+
+test("Verifier falls back to OpenAlex (Kurzzitat) for conference supplement abstracts not indexed in PubMed (e.g. Blood ASH)", async () => {
+  const [entry] = ReferenceParser.parse("8. Cheung, J. W. L. et al. Blood 144, 4639–4639 (2024).");
+  assert.equal(entry.isShortCitation, true);
+  assert.equal(entry.volume, "144");
+  assert.equal(entry.firstPage, "4639");
+  assert.equal(entry.year, 2024);
+
+  const mockFetch = async (url) => {
+    if (url.includes("eutils.ncbi.nlm.nih.gov")) {
+      return { status: 200, headers: new Map(), json: async () => ({ esearchresult: { idlist: [] } }) };
+    }
+    if (url.includes("api.openalex.org/works") && url.includes("biblio.volume%3A144")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          results: [
+            {
+              title: "Tracking Bone Marrow Regeneration after CAR-T Cell Therapy in Myeloma at Spatial Single-Cell Resolution Reveals Determinants of Prolonged Cytopenia",
+              publication_year: 2024,
+              authorships: [{ author: { display_name: "Jennifer Wing Lam Cheung" } }],
+            },
+          ],
+        }),
+      };
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async () => {};
+  const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(verdict.ok, true);
+  assert.equal(verdict.source, "OpenAlex (Kurzzitat)");
+});
