@@ -3,6 +3,8 @@
 
   const { CONFIG, TextUtils, Evaluator } = global.LitChecker;
 
+  const CLINICAL_TRIALS_URL_RE = /^https?:\/\/(?:www\.)?clinicaltrials\.gov\/(?:study|ct2\/show)\/NCT\d{6,10}\b/i;
+
   async function tryChain(steps, trySource) {
     for (const [label, fn] of steps) {
       const hit = await trySource(label, fn);
@@ -38,9 +40,12 @@
       !entry.pmcId &&
       /\.\s+In:\s+/i.test(entry.raw || "");
 
+    const ctAttempt = attempts.find((a) => a.source === "ClinicalTrials.gov");
     const webAttempt = attempts.find((a) => a.source === "Web-URL");
     let detail = attempts.map((a) => a.detail).join(" | ") || "Keine prüfbare ID oder Titel erkannt.";
-    if (entry.url && !entry.doi && !entry.arxivId && webAttempt && webAttempt.status === "fehler") {
+    if (entry.nctId && !entry.doi && !entry.arxivId && ctAttempt && ctAttempt.status === "fehler") {
+      detail = ctAttempt.detail;
+    } else if (entry.url && !entry.doi && !entry.arxivId && webAttempt && webAttempt.status === "fehler") {
       detail = webAttempt.detail;
     } else if (entry.url && !entry.doi && !entry.arxivId && status === "nicht_gefunden") {
       detail =
@@ -139,9 +144,7 @@
       // 2b) ClinicalTrials.gov-Studien (NCT-ID mit oder ohne URL) direkt über offizielle API v2 prüfen
       const isClinicalTrialsEntry =
         !entry.doi && !entry.arxivId && !entry.pmcId && !entry.pmid && Boolean(entry.nctId);
-      const isClinicalTrialsUrl =
-        Boolean(entry.url) &&
-        /^https?:\/\/(?:www\.)?clinicaltrials\.gov\/(?:study|ct2\/show)\/NCT\d{6,10}\b/i.test(entry.url);
+      const isClinicalTrialsUrl = Boolean(entry.url) && CLINICAL_TRIALS_URL_RE.test(entry.url);
       if (isClinicalTrialsEntry && useCrossrefFallback && typeof client.lookupClinicalTrialsByNct === "function") {
         const okCt = await trySource("ClinicalTrials.gov", () =>
           client.lookupClinicalTrialsByNct(entry.nctId, signal)

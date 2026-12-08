@@ -396,43 +396,40 @@
       return candidates[0] || null;
     }
 
-    async lookupWebUrl(url, signal) {
-      if (!url || !/^https?:\/\//i.test(url) || !this.useS2Proxy) return null;
-      const proxyUrl = `${CONFIG.URL_CHECK_PROXY_URL}?url=${encodeURIComponent(url)}`;
+    async fetchUrlCheckProxy(targetUrl, { signal, notFoundMessage = "", errorSuffix = "Link nicht erreichbar / veraltet" } = {}) {
+      if (!targetUrl || !/^https?:\/\//i.test(targetUrl) || !this.useS2Proxy) return null;
+      const proxyUrl = `${CONFIG.URL_CHECK_PROXY_URL}?url=${encodeURIComponent(targetUrl)}`;
       const data = await this.fetchJson(proxyUrl, { bucket: "web", retries: 0, signal });
       if (!data) return null;
       if (!data.ok) {
+        if (data.httpStatus === 404 && notFoundMessage) {
+          throw new Error(notFoundMessage);
+        }
         if (data.httpStatus >= 400) {
-          throw new Error(`HTTP ${data.httpStatus} (Link nicht erreichbar / veraltet)`);
+          throw new Error(`HTTP ${data.httpStatus} (${errorSuffix})`);
         }
         if (data.error) {
           throw new Error(data.error);
         }
         return null;
       }
-      return Evaluator.candidateFromWebUrl(data);
+      return data;
+    }
+
+    async lookupWebUrl(url, signal) {
+      const data = await this.fetchUrlCheckProxy(url, { signal });
+      return data ? Evaluator.candidateFromWebUrl(data) : null;
     }
 
     async lookupClinicalTrialsByNct(nctId, signal) {
-      if (!nctId || !/^NCT\d{6,10}$/i.test(nctId) || !this.useS2Proxy) return null;
+      if (!nctId || !/^NCT\d{6,10}$/i.test(nctId)) return null;
       const cleanNct = nctId.toUpperCase();
-      const ctUrl = `https://clinicaltrials.gov/study/${cleanNct}`;
-      const proxyUrl = `${CONFIG.URL_CHECK_PROXY_URL}?url=${encodeURIComponent(ctUrl)}`;
-      const data = await this.fetchJson(proxyUrl, { bucket: "web", retries: 0, signal });
-      if (!data) return null;
-      if (!data.ok) {
-        if (data.httpStatus === 404) {
-          throw new Error(`Studie ${cleanNct} auf ClinicalTrials.gov nicht gefunden (HTTP 404)`);
-        }
-        if (data.httpStatus >= 400) {
-          throw new Error(`HTTP ${data.httpStatus} (ClinicalTrials.gov nicht erreichbar)`);
-        }
-        if (data.error) {
-          throw new Error(data.error);
-        }
-        return null;
-      }
-      return Evaluator.candidateFromClinicalTrials(data);
+      const data = await this.fetchUrlCheckProxy(`https://clinicaltrials.gov/study/${cleanNct}`, {
+        signal,
+        notFoundMessage: `Studie ${cleanNct} auf ClinicalTrials.gov nicht gefunden (HTTP 404)`,
+        errorSuffix: "ClinicalTrials.gov nicht erreichbar",
+      });
+      return data ? Evaluator.candidateFromClinicalTrials(data) : null;
     }
   }
 

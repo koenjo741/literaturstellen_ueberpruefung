@@ -76,6 +76,23 @@
     dom.btnEditRefs.hidden = false;
   }
 
+  const SYNC_FOCUS_TOOLTIP = "Klicken, um diese Literaturstelle in allen 3 Bereichen zu fokussieren";
+
+  function getStatusPillLabel(kind, verdict) {
+    if (kind === "retracted") return "Article retracted!";
+    if (kind === "warn") return "Manuell nachprüfen!";
+    if (kind === "incomplete") return `OK, aber unvollständig (${verdict.incompleteReason})`;
+    return "OK";
+  }
+
+  function getLiveNoteText(kind, verdict) {
+    if (kind === "retracted") return "Achtung: Article retracted! (Artikel wurde zurückgezogen)";
+    if (kind === "incomplete" && verdict.incompleteReason) {
+      return `Hinweis: Zitat unvollständig – ${verdict.incompleteReason}`;
+    }
+    return "";
+  }
+
   function getVerdictKind(verdict) {
     if (verdict.retracted) return "retracted";
     if (!verdict.ok) return "warn";
@@ -143,18 +160,13 @@
     if (isClickable) {
       box.setAttribute("role", "link");
       box.tabIndex = 0;
-      box.title = "Klicken, um diese Literaturstelle in allen 3 Bereichen zu fokussieren";
+      box.title = SYNC_FOCUS_TOOLTIP;
     } else {
       box.removeAttribute("role");
       box.removeAttribute("tabindex");
       box.removeAttribute("title");
     }
-    const noteText =
-      kind === "retracted"
-        ? "Achtung: Article retracted! (Artikel wurde zurückgezogen)"
-        : kind === "incomplete" && verdict.incompleteReason
-          ? `Hinweis: Zitat unvollständig – ${verdict.incompleteReason}`
-          : "";
+    const noteText = getLiveNoteText(kind, verdict);
     if (noteText) {
       let note = box.querySelector(".ref-live-note");
       if (!note) {
@@ -215,7 +227,7 @@
     item.dataset.refNum = String(entry.num);
     if (isClickable) {
       item.tabIndex = 0;
-      item.title = "Klicken, um diese Literaturstelle in allen 3 Bereichen zu fokussieren";
+      item.title = SYNC_FOCUS_TOOLTIP;
     }
 
     const top = document.createElement("div");
@@ -228,14 +240,7 @@
 
     const statusPill = document.createElement("span");
     statusPill.className = `pill pill-${kind}`;
-    statusPill.textContent =
-      kind === "retracted"
-        ? "Article retracted!"
-        : kind === "warn"
-          ? "Manuell nachprüfen!"
-          : kind === "incomplete"
-            ? `OK, aber unvollständig (${verdict.incompleteReason})`
-            : "OK";
+    statusPill.textContent = getStatusPillLabel(kind, verdict);
     top.appendChild(statusPill);
 
     if (verdict.source) {
@@ -345,7 +350,7 @@
         el.dataset.refNum = String(r.entry.num);
         if (isClickable) {
           el.href = `#ref-${r.entry.num}`;
-          el.title = "Klicken, um diese Literaturstelle in allen 3 Bereichen zu fokussieren";
+          el.title = SYNC_FOCUS_TOOLTIP;
         }
         el.textContent = lineText;
         frag.appendChild(el);

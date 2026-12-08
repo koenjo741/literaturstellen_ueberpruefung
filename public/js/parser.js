@@ -70,6 +70,20 @@
     /\b(?:abgerufen(?:\s+am)?|zugriff(?:\s+am)?|stand)\s*:?\s*\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}\b/gi,
   ];
 
+  const GENERATIONAL_SUFFIX_RE = /\s+(?:Jr\.?|Sr\.?|II|III|IV|2nd|3rd)$/i;
+
+  function advanceSequentialCounter(tracker, num) {
+    if (tracker.last === 0) {
+      if (num >= 1 && num <= 5) {
+        tracker.last = num;
+        tracker.count = 1;
+      }
+    } else if (num > tracker.last && num <= tracker.last + 3) {
+      tracker.last = num;
+      tracker.count++;
+    }
+  }
+
   function stripNonPublicationYearTokens(str) {
     let out = String(str || "");
     for (const re of STRIP_FOR_YEAR_PATTERNS) {
@@ -358,7 +372,7 @@
       if (ieeeAuthorMatch) {
         const cleanedIeee = ieeeAuthorMatch[1]
           .replace(/\s+et\s+al\.?$/i, "")
-          .replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|2nd|3rd)$/i, "")
+          .replace(GENERATIONAL_SUFFIX_RE, "")
           .trim();
         const surnameWords = cleanedIeee.split(/\s+/);
         const surname = surnameWords[surnameWords.length - 1].replace(/[.,;:]+$/, "");
@@ -377,7 +391,7 @@
 
       const withoutInitials = firstChunk
         .replace(/\s+(?:[A-ZÄÖÜ]\.?(?:\s+[A-ZÄÖÜ]\.?)*|[A-ZÄÖÜ]{1,4}(?:-[A-ZÄÖÜ]{1,3})?)$/, "")
-        .replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|2nd|3rd)$/i, "")
+        .replace(GENERATIONAL_SUFFIX_RE, "")
         .trim();
       if (withoutInitials) {
         const words = withoutInitials.split(/\s+/);
@@ -467,10 +481,8 @@
 
     detectNumberingMode(cleanLines) {
       let hasStandardAny = false;
-      let standardSeqCount = 0;
-      let lastStandardNum = 0;
-      let bareSeqCount = 0;
-      let lastBareNum = 0;
+      const standardRun = { last: 0, count: 0 };
+      const bareRun = { last: 0, count: 0 };
 
       for (const rawLine of cleanLines) {
         const line = rawLine.trim();
@@ -479,35 +491,17 @@
         const mStd = line.match(this.NUMBERED_LINE_RE) || line.match(this.STANDALONE_NUM_RE);
         if (mStd) {
           hasStandardAny = true;
-          const num = parseInt(mStd[1] || mStd[2] || mStd[3], 10);
-          if (lastStandardNum === 0) {
-            if (num >= 1 && num <= 5) {
-              lastStandardNum = num;
-              standardSeqCount = 1;
-            }
-          } else if (num > lastStandardNum && num <= lastStandardNum + 3) {
-            lastStandardNum = num;
-            standardSeqCount++;
-          }
+          advanceSequentialCounter(standardRun, parseInt(mStd[1] || mStd[2] || mStd[3], 10));
           continue;
         }
 
         const mBare = line.match(this.BARE_NUMBERED_LINE_RE);
         if (mBare) {
-          const num = parseInt(mBare[1], 10);
-          if (lastBareNum === 0) {
-            if (num >= 1 && num <= 5) {
-              lastBareNum = num;
-              bareSeqCount = 1;
-            }
-          } else if (num > lastBareNum && num <= lastBareNum + 3) {
-            lastBareNum = num;
-            bareSeqCount++;
-          }
+          advanceSequentialCounter(bareRun, parseInt(mBare[1], 10));
         }
       }
 
-      if (bareSeqCount >= 3 && bareSeqCount > standardSeqCount) {
+      if (bareRun.count >= 3 && bareRun.count > standardRun.count) {
         return "bare";
       }
       return hasStandardAny ? "standard" : "none";
