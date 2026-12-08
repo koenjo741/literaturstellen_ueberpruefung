@@ -326,6 +326,26 @@ textarea#inputRefs:focus {
   background: var(--warn-bg);
 }
 
+.ref-live-entry.ref-sync-target {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+}
+
+.ref-live-entry.ref-sync-target:hover,
+.ref-live-entry.ref-sync-target:focus-visible {
+  outline: none;
+  text-decoration-style: solid;
+  text-decoration-color: color-mix(in srgb, currentColor 78%, transparent);
+  filter: brightness(1.06);
+}
+
+.ref-live-entry.is-sync-focused {
+  box-shadow: 0 0 0 2px currentColor;
+}
+
 .ref-live-note {
   display: block;
   margin-top: 4px;
@@ -591,6 +611,33 @@ pre#plainOutput .out-warn {
   font-weight: 600;
 }
 
+pre#plainOutput a.ref-sync-link {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 42%, transparent);
+  cursor: pointer;
+  border-radius: 3px;
+  padding: 0 2px;
+  margin: 0 -2px;
+  transition: background-color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+pre#plainOutput a.ref-sync-link:hover,
+pre#plainOutput a.ref-sync-link:focus-visible {
+  outline: none;
+  text-decoration-style: solid;
+  text-decoration-color: currentColor;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+pre#plainOutput a.ref-sync-link.is-sync-focused {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 70%, transparent);
+  text-decoration-style: solid;
+  text-decoration-color: currentColor;
+}
+
 .filter-tabs {
   display: flex;
   gap: 6px;
@@ -645,6 +692,33 @@ pre#plainOutput .out-warn {
 .detail-item.status-warn {
   border-left: 4px solid var(--warn);
   background: var(--warn-card-bg);
+}
+
+.detail-item.ref-sync-target {
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.detail-item.ref-sync-target .ref-num {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.detail-item.ref-sync-target:hover .ref-num,
+.detail-item.ref-sync-target:focus-visible .ref-num {
+  text-decoration-style: solid;
+  text-decoration-color: currentColor;
+}
+
+.detail-item.ref-sync-target:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.detail-item.is-sync-focused {
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .detail-top {

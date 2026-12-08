@@ -49,6 +49,7 @@
     abortController: null,
     running: false,
     liveEntryNodes: new Map(),
+    focusedRefNum: null,
   };
 
   function showEditorMode() {
@@ -85,11 +86,69 @@
     return [...state.results].sort((a, b) => a.entry.num - b.entry.num);
   }
 
+  function scrollWithinContainer(container, target) {
+    if (!container || !target) return;
+    const cRect = container.getBoundingClientRect();
+    const tRect = target.getBoundingClientRect();
+    const targetTopInContainer = tRect.top - cRect.top + container.scrollTop;
+    const desiredTop = targetTopInContainer - (container.clientHeight - target.offsetHeight) / 2;
+    container.scrollTo({ top: Math.max(0, desiredTop), behavior: "smooth" });
+  }
+
+  function applyFocusedHighlight(refNum) {
+    const key = refNum !== null && refNum !== undefined ? String(refNum) : null;
+    for (const container of [dom.refsLiveView, dom.plainOutput, dom.detailsList]) {
+      container.querySelectorAll(".is-sync-focused").forEach((el) => el.classList.remove("is-sync-focused"));
+      if (key) {
+        const match = container.querySelector(`[data-ref-num="${key}"]`);
+        if (match) match.classList.add("is-sync-focused");
+      }
+    }
+  }
+
+  function focusReferenceEverywhere(refNum) {
+    const num = Number(refNum);
+    if (!Number.isFinite(num)) return;
+    state.focusedRefNum = num;
+
+    // Falls der Nutzer gerade die Editor-Textarea offen hat, Live-Ansicht wieder einblenden
+    if (dom.refsLiveView.hidden && state.liveEntryNodes.has(num)) {
+      dom.inputRefs.hidden = true;
+      dom.refsLiveView.hidden = false;
+      dom.btnEditRefs.hidden = false;
+    }
+
+    // Falls die Literaturstelle durch den aktuellen Detail-Filter ausgeblendet ist, auf "Alle" umschalten
+    if (!dom.detailsList.querySelector(`[data-ref-num="${num}"]`) && state.filter !== "all") {
+      setFilter("all");
+    }
+
+    applyFocusedHighlight(num);
+
+    const liveNode = state.liveEntryNodes.get(num);
+    const plainNode = dom.plainOutput.querySelector(`[data-ref-num="${num}"]`);
+    const detailNode = dom.detailsList.querySelector(`[data-ref-num="${num}"]`);
+
+    scrollWithinContainer(dom.refsLiveView, liveNode);
+    scrollWithinContainer(dom.plainOutput, plainNode);
+    scrollWithinContainer(dom.detailsList, detailNode);
+  }
+
   function updateLiveRefEntry(entry, verdict) {
     const box = state.liveEntryNodes.get(entry.num);
     if (!box) return;
     const kind = getVerdictKind(verdict);
-    box.className = `ref-live-entry state-${kind}`;
+    const isClickable = kind !== "ok";
+    box.className = `ref-live-entry state-${kind}${isClickable ? " ref-sync-target" : ""}${state.focusedRefNum === entry.num ? " is-sync-focused" : ""}`;
+    if (isClickable) {
+      box.setAttribute("role", "link");
+      box.tabIndex = 0;
+      box.title = "Klicken, um diese Literaturstelle in allen 3 Bereichen zu fokussieren";
+    } else {
+      box.removeAttribute("role");
+      box.removeAttribute("tabindex");
+      box.removeAttribute("title");
+    }
     const noteText =
       kind === "retracted"
         ? "Achtung: Article retracted! (Artikel wurde zurückgezogen)"
@@ -150,8 +209,14 @@
 
   function buildDetailItem(entry, verdict) {
     const kind = getVerdictKind(verdict);
+    const isClickable = kind !== "ok";
     const item = document.createElement("div");
-    item.className = `detail-item status-${kind}`;
+    item.className = `detail-item status-${kind}${isClickable ? " ref-sync-target" : ""}${state.focusedRefNum === entry.num ? " is-sync-focused" : ""}`;
+    item.dataset.refNum = String(entry.num);
+    if (isClickable) {
+      item.tabIndex = 0;
+      item.title = "Klicken, um diese Literaturstelle in allen 3 Bereichen zu fokussieren";
+    }
 
     const top = document.createElement("div");
     top.className = "detail-top";
@@ -268,15 +333,22 @@
       const frag = document.createDocumentFragment();
       sorted.forEach((r, idx) => {
         const kind = getVerdictKind(r.verdict);
-        const span = document.createElement("span");
-        span.className = `out-${kind}`;
-        span.textContent = TextUtils.formatVerdictLine(
+        const isClickable = kind !== "ok";
+        const lineText = TextUtils.formatVerdictLine(
           r.entry.num,
           r.verdict.ok,
           kind === "incomplete" ? r.verdict.incompleteReason : "",
           kind === "retracted"
         );
-        frag.appendChild(span);
+        const el = document.createElement(isClickable ? "a" : "span");
+        el.className = `out-${kind}${isClickable ? " ref-sync-link" : ""}${state.focusedRefNum === r.entry.num ? " is-sync-focused" : ""}`;
+        el.dataset.refNum = String(r.entry.num);
+        if (isClickable) {
+          el.href = `#ref-${r.entry.num}`;
+          el.title = "Klicken, um diese Literaturstelle in allen 3 Bereichen zu fokussieren";
+        }
+        el.textContent = lineText;
+        frag.appendChild(el);
         if (idx < sorted.length - 1) {
           frag.appendChild(document.createTextNode("\n"));
         }
@@ -298,6 +370,7 @@
 
     state.running = true;
     state.results = [];
+    state.focusedRefNum = null;
     state.abortController = new AbortController();
     const { signal } = state.abortController;
 
@@ -384,7 +457,27 @@
       });
       dom.inputRefs.value = text;
       showEditorMode();
-      updateParsedCount();
+      function bindSyncFocusContainer(container) {
+    const handleActivate = (e) => {
+      if (e.target.closest(".detail-links a")) return;
+      const target = e.target.closest(".ref-sync-link, .ref-sync-target");
+      if (!target || !container.contains(target)) return;
+      e.preventDefault();
+      focusReferenceEverywhere(target.dataset.refNum);
+    };
+    container.addEventListener("click", handleActivate);
+    container.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        handleActivate(e);
+      }
+    });
+  }
+
+  bindSyncFocusContainer(dom.refsLiveView);
+  bindSyncFocusContainer(dom.plainOutput);
+  bindSyncFocusContainer(dom.detailsList);
+
+  updateParsedCount();
       dom.progressWrap.classList.remove("active");
       const scopeHint = usedSectionSlice ? "Literaturverzeichnis automatisch erkannt" : "gesamter PDF-Text übernommen";
       showNotice(
@@ -451,15 +544,56 @@
   dom.btnSample.addEventListener("click", () => {
     dom.inputRefs.value = SAMPLE_REFERENCES;
     showEditorMode();
-    updateParsedCount();
+    function bindSyncFocusContainer(container) {
+    const handleActivate = (e) => {
+      if (e.target.closest(".detail-links a")) return;
+      const target = e.target.closest(".ref-sync-link, .ref-sync-target");
+      if (!target || !container.contains(target)) return;
+      e.preventDefault();
+      focusReferenceEverywhere(target.dataset.refNum);
+    };
+    container.addEventListener("click", handleActivate);
+    container.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        handleActivate(e);
+      }
+    });
+  }
+
+  bindSyncFocusContainer(dom.refsLiveView);
+  bindSyncFocusContainer(dom.plainOutput);
+  bindSyncFocusContainer(dom.detailsList);
+
+  updateParsedCount();
     showNotice("");
   });
 
   dom.btnClear.addEventListener("click", () => {
     dom.inputRefs.value = "";
     state.results = [];
+    state.focusedRefNum = null;
     showEditorMode();
-    updateParsedCount();
+    function bindSyncFocusContainer(container) {
+    const handleActivate = (e) => {
+      if (e.target.closest(".detail-links a")) return;
+      const target = e.target.closest(".ref-sync-link, .ref-sync-target");
+      if (!target || !container.contains(target)) return;
+      e.preventDefault();
+      focusReferenceEverywhere(target.dataset.refNum);
+    };
+    container.addEventListener("click", handleActivate);
+    container.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        handleActivate(e);
+      }
+    });
+  }
+
+  bindSyncFocusContainer(dom.refsLiveView);
+  bindSyncFocusContainer(dom.plainOutput);
+  bindSyncFocusContainer(dom.detailsList);
+
+  updateParsedCount();
     dom.progressWrap.classList.remove("active");
     dom.kpiDuration.textContent = "–";
     showNotice("");
@@ -515,6 +649,26 @@
       }
     });
   });
+
+  function bindSyncFocusContainer(container) {
+    const handleActivate = (e) => {
+      if (e.target.closest(".detail-links a")) return;
+      const target = e.target.closest(".ref-sync-link, .ref-sync-target");
+      if (!target || !container.contains(target)) return;
+      e.preventDefault();
+      focusReferenceEverywhere(target.dataset.refNum);
+    };
+    container.addEventListener("click", handleActivate);
+    container.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        handleActivate(e);
+      }
+    });
+  }
+
+  bindSyncFocusContainer(dom.refsLiveView);
+  bindSyncFocusContainer(dom.plainOutput);
+  bindSyncFocusContainer(dom.detailsList);
 
   updateParsedCount();
 })();
