@@ -122,7 +122,28 @@ export function extractHtmlTitles(html) {
     if (h1 && h1.length >= 6) raw.push(h1);
   }
 
+  const h2Match = html.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i);
+  if (h2Match) {
+    const h2 = decodeHtmlEntities(h2Match[1]);
+    if (h2 && h2.length >= 6) {
+      raw.push(h2);
+      // CRAN-Paketüberschriften ("tmle: Targeted Maximum Likelihood Estimation") auch ohne Präfix aufnehmen
+      const colonIdx = h2.indexOf(": ");
+      if (colonIdx > 0 && colonIdx <= 25 && h2.length - colonIdx - 2 >= 8) {
+        raw.push(h2.slice(colonIdx + 2).trim());
+      }
+    }
+  }
+
   return Array.from(new Set(raw));
+}
+
+export function extractPdfMetadataTitle(pdfText) {
+  if (!pdfText) return [];
+  const m = String(pdfText).match(/\/Title\s*\(([^()\\]{4,200})\)/);
+  if (!m) return [];
+  const cleaned = m[1].replace(/\s+/g, " ").trim();
+  return cleaned.length >= 4 ? [cleaned] : [];
 }
 
 async function readLimitedText(resp, maxBytes) {
@@ -211,6 +232,32 @@ export default async function handler(req) {
     if (contentType.includes("text/html") || contentType.includes("application/xhtml")) {
       const html = await readLimitedText(resp, MAX_BODY_BYTES);
       titles = extractHtmlTitles(html);
+    } else if (contentType.includes("application/pdf")) {
+      const pdfHead = await readLimitedText(resp, MAX_BODY_BYTES);
+      titles = extractPdfMetadataTitle(pdfHead);
+
+      // CRAN-Paket-PDFs (z. B. cran.r-project.org/web/packages/tmle/tmle.pdf): Paketseite index.html für offiziellen Titel abrufen
+      const cranMatch = currentUrl.match(
+        /^https?:\/\/cran\.r-project\.org\/web\/packages\/([A-Za-z0-9._-]+)\/\1\.pdf$/i
+      );
+      if (cranMatch) {
+        try {
+          const idxResp = await fetch(
+            `https://cran.r-project.org/web/packages/${encodeURIComponent(cranMatch[1])}/index.html`,
+            {
+              method: "GET",
+              headers: { "User-Agent": USER_AGENT, Accept: "text/html" },
+              signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+            }
+          );
+          if (idxResp.ok) {
+            const idxHtml = await readLimitedText(idxResp, MAX_BODY_BYTES);
+            titles = Array.from(new Set([...titles, ...extractHtmlTitles(idxHtml)]));
+          }
+        } catch {
+          // ignore companion lookup errors
+        }
+      }
     }
 
     return jsonResponse({ ok: true, httpStatus, contentType, titles, finalUrl: currentUrl }, 200);

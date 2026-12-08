@@ -313,6 +313,7 @@
         .replace(/\[[^\]]*\]/g, "")
         .replace(/:\s*arXiv\b.*$/i, "")
         .replace(/^[ .;:"„“]+|[ .;:"”]+$/g, "")
+        .replace(/;\s*(?:19|20)\d{2}\s*$/, "")
         .trim();
 
       return { title: cleaned || null, rawTitle, remainder, isShortCitation: false };

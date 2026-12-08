@@ -195,7 +195,7 @@ test("Verifier uses S2 primarily and falls back cleanly to Crossref on 404/429",
   };
 
   const client = new ApiClient({ apiKey: "test-key", fetchImpl: mockFetch });
-  client.sleep = async () => {}; // fast test
+  client.sleep = async () => { }; // fast test
 
   const [entry] = ReferenceParser.parse(
     "2. Rajkomar A, Dean J, Kohane I. Machine Learning in Medicine. NEJM 2019. doi: 10.1056/NEJMra1814259."
@@ -332,7 +332,7 @@ test("Verifier falls back to DataCite for 10.48550/arxiv DOIs and verifies autho
   };
 
   const client = new ApiClient({ apiKey: "test", fetchImpl: mockFetch });
-  client.sleep = async () => {};
+  client.sleep = async () => { };
 
   const [entry] = ReferenceParser.parse(
     "9. Bedi, S. et al. Preprint at https://doi.org/10.48550/\narxiv.2604.09937 (2026)."
@@ -564,7 +564,7 @@ test("Verifier falls back to OpenAlex for reports/preprints without Crossref DOI
   };
 
   const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
-  client.sleep = async () => {};
+  client.sleep = async () => { };
 
   const [entry] = ReferenceParser.parse(
     "20. Bommasani R, Hudson DA, Adeli E, Altman R, Arora S, Arx S von et al. On the Opportunities and Risks of Foundation Models. Stanford, CA, USA: Center for Research on Foundation Models (CRFM), Stanford University; 2021. Verfügbar unter: https://crfm.stanford.edu/report.html."
@@ -792,7 +792,7 @@ test("ReferenceParser & Verifier resolve PubMed PMID (including wrapped PMID lin
   };
 
   const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
-  client.sleep = async () => {};
+  client.sleep = async () => { };
   const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
   assert.equal(verdict.ok, true);
   assert.equal(verdict.source, "OpenAlex (PMID)");
@@ -946,7 +946,7 @@ test("Verifier falls back to PubMed-Titelsuche (esearch + esummary) when S2/Cros
   };
 
   const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
-  client.sleep = async () => {};
+  client.sleep = async () => { };
   const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
   assert.equal(verdict.ok, true);
   assert.equal(verdict.source, "PubMed-Titelsuche");
@@ -983,7 +983,7 @@ test("Verifier falls back to PubMed (PMID) when S2 and OpenAlex miss a PMID", as
   };
 
   const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
-  client.sleep = async () => {};
+  client.sleep = async () => { };
   const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
   assert.equal(verdict.ok, true);
   assert.equal(verdict.source, "PubMed (PMID)");
@@ -1113,7 +1113,7 @@ test("Verifier verifies live Web-URL sources by page title and flags HTTP 404 or
     }),
     useS2Proxy: true,
   });
-  clientOk.sleep = async () => {};
+  clientOk.sleep = async () => { };
   clientOk.s2CooldownUntil = Date.now() + 600000;
   const vOk = await Verifier.checkEntry(entry, clientOk, { useCrossrefFallback: true });
   assert.equal(vOk.ok, true);
@@ -1125,7 +1125,7 @@ test("Verifier verifies live Web-URL sources by page title and flags HTTP 404 or
     fetchImpl: makeMockFetch({ ok: false, httpStatus: 404, titles: [] }),
     useS2Proxy: true,
   });
-  client404.sleep = async () => {};
+  client404.sleep = async () => { };
   client404.s2CooldownUntil = Date.now() + 600000;
   const v404 = await Verifier.checkEntry(entry, client404, { useCrossrefFallback: true });
   assert.equal(v404.ok, false);
@@ -1137,7 +1137,7 @@ test("Verifier verifies live Web-URL sources by page title and flags HTTP 404 or
     fetchImpl: makeMockFetch({ ok: true, httpStatus: 200, titles: ["Completely Unrelated Homepage"] }),
     useS2Proxy: true,
   });
-  clientMismatch.sleep = async () => {};
+  clientMismatch.sleep = async () => { };
   clientMismatch.s2CooldownUntil = Date.now() + 600000;
   const vMismatch = await Verifier.checkEntry(entry, clientMismatch, { useCrossrefFallback: true });
   assert.equal(vMismatch.ok, false);
@@ -1348,7 +1348,7 @@ The authors declare no competing interest.`;
   };
 
   const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
-  client.sleep = async () => {};
+  client.sleep = async () => { };
   const v1 = await Verifier.checkEntry(entries[0], client, { useCrossrefFallback: true });
   assert.equal(v1.ok, true);
   assert.equal(v1.source, "PubMed (Kurzzitat)");
@@ -1384,7 +1384,7 @@ test("Verifier falls back to OpenAlex (Kurzzitat) for conference supplement abst
   };
 
   const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
-  client.sleep = async () => {};
+  client.sleep = async () => { };
   const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
   assert.equal(verdict.ok, true);
   assert.equal(verdict.source, "OpenAlex (Kurzzitat)");
@@ -1440,9 +1440,24 @@ terials.2021.120847.`;
   };
 
   const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
-  client.sleep = async () => {};
+  client.sleep = async () => { };
   const v = await Verifier.checkEntry(broken, client, { useCrossrefFallback: true });
   assert.equal(v.ok, true);
   assert.equal(v.incomplete, true);
   assert.ok(v.incompleteReason.includes("nicht auflösbar"));
+});
+
+test("ReferenceParser strips '; YYYY' from titles and url-check extracts CRAN h2 and PDF metadata titles", async () => {
+  const [entry] = ReferenceParser.parse(
+    "11. Gruber S. Targeted maximum likelihood estimation; 2025. https://cran.r-project.org/web/packages/tmle/tmle.pdf. Accessed January 14, 2026."
+  );
+  assert.equal(entry.title, "Targeted maximum likelihood estimation");
+  assert.equal(entry.year, 2025);
+  assert.equal(entry.url, "https://cran.r-project.org/web/packages/tmle/tmle.pdf");
+
+  const { extractHtmlTitles, extractPdfMetadataTitle } = await import("../netlify/functions/url-check.mjs");
+  const cranTitles = extractHtmlTitles("<html><head><title>CRAN: Package tmle</title></head><body><h2>tmle: Targeted Maximum Likelihood Estimation</h2></body></html>");
+  assert.ok(cranTitles.includes("Targeted Maximum Likelihood Estimation"));
+  const pdfTitles = extractPdfMetadataTitle("%PDF-1.5\n<< /Title (WHO Clinical Guidelines 2025) >>");
+  assert.deepEqual(pdfTitles, ["WHO Clinical Guidelines 2025"]);
 });
