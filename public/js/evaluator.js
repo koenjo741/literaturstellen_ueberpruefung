@@ -65,6 +65,24 @@
       return { source: "OpenAlex", titles: [title], years, authors };
     },
 
+    candidateFromPubMed(doc) {
+      if (!doc || !doc.title || doc.error) return null;
+      const title = TextUtils.cleanMarkup(doc.title).replace(/\.$/, "").trim();
+      if (!title) return null;
+
+      const years = new Set();
+      for (const field of [doc.pubdate, doc.epubdate, doc.sortpubdate]) {
+        const m = String(field || "").match(/\b((?:19|20)\d{2})\b/);
+        if (m) years.add(Number(m[1]));
+      }
+
+      const authors = (doc.authors || [])
+        .map((a) => (a && a.name) || "")
+        .filter(Boolean);
+
+      return { source: "PubMed", titles: [title], years, authors };
+    },
+
     bestByTitle(entry, candidates, threshold = CONFIG.DEFAULT_TITLE_THRESHOLD) {
       const usable = (candidates || []).filter((c) => c && c.titles && c.titles.length > 0);
       if (usable.length === 0 || !entry.title) return null;

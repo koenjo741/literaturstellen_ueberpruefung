@@ -11,6 +11,9 @@
     CROSSREF_URL: "https://api.crossref.org/works",
     DATACITE_URL: "https://api.datacite.org/dois",
     OPENALEX_URL: "https://api.openalex.org/works",
+    PUBMED_ESEARCH_URL: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+    PUBMED_ESUMMARY_URL: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
+    PUBMED_TOOL: "literaturstellen_pruefer",
     DEFAULT_TITLE_THRESHOLD: 0.85,
     YEAR_TOLERANCE: 1,
     S2_GAP_WITH_KEY_MS: 1500,
@@ -19,6 +22,7 @@
     CROSSREF_GAP_MS: 250,
     DATACITE_GAP_MS: 250,
     OPENALEX_GAP_MS: 200,
+    PUBMED_GAP_MS: 360,
   });
 
   const CHAR_TRANSLIT = Object.freeze({

@@ -13,7 +13,7 @@
           ? useS2Proxy
           : typeof global.location !== "undefined" && /^https?:$/i.test(global.location.protocol);
       this.keyRejected = false;
-      this.lastRequestAt = { s2: 0, crossref: 0, datacite: 0, openalex: 0 };
+      this.lastRequestAt = { s2: 0, crossref: 0, datacite: 0, openalex: 0, pubmed: 0 };
       this.s2Consecutive429 = 0;
       this.s2CooldownUntil = 0;
       this.cache = new Map();
@@ -27,6 +27,7 @@
       }
       if (bucket === "datacite") return CONFIG.DATACITE_GAP_MS;
       if (bucket === "openalex") return CONFIG.OPENALEX_GAP_MS;
+      if (bucket === "pubmed") return CONFIG.PUBMED_GAP_MS;
       return CONFIG.CROSSREF_GAP_MS;
     }
 
@@ -238,6 +239,79 @@
       const data = await this.fetchJson(url, { bucket: "openalex", signal });
       const results = data && Array.isArray(data.results) ? data.results : [];
       return Evaluator.bestByTitle(entry, results.map((w) => Evaluator.candidateFromOpenAlex(w)));
+    }
+
+    async fetchPubMedSummaries(pmids, signal) {
+      if (!pmids || pmids.length === 0) return [];
+      const params = new URLSearchParams({
+        db: "pubmed",
+        id: pmids.join(","),
+        retmode: "json",
+        tool: CONFIG.PUBMED_TOOL,
+      });
+      const url = `${CONFIG.PUBMED_ESUMMARY_URL}?${params.toString()}`;
+      const data = await this.fetchJson(url, { bucket: "pubmed", signal });
+      const res = data && data.result;
+      if (!res) return [];
+      return pmids.map((id) => Evaluator.candidateFromPubMed(res[String(id)])).filter(Boolean);
+    }
+
+    async searchPubMedIds(term, signal) {
+      const params = new URLSearchParams({
+        db: "pubmed",
+        term,
+        retmode: "json",
+        retmax: "5",
+        sort: "relevance",
+        tool: CONFIG.PUBMED_TOOL,
+      });
+      const url = `${CONFIG.PUBMED_ESEARCH_URL}?${params.toString()}`;
+      const data = await this.fetchJson(url, { bucket: "pubmed", signal });
+      const ids = data && data.esearchresult && Array.isArray(data.esearchresult.idlist)
+        ? data.esearchresult.idlist
+        : [];
+      return ids.slice(0, 5);
+    }
+
+    async lookupPubMedByPmid(pmid, signal) {
+      const candidates = await this.fetchPubMedSummaries([pmid], signal);
+      return candidates[0] || null;
+    }
+
+    async lookupPubMedByDoi(doi, signal) {
+      const ids = await this.searchPubMedIds(`${doi}[AID]`, signal);
+      if (ids.length === 0) return null;
+      const candidates = await this.fetchPubMedSummaries([ids[0]], signal);
+      return candidates[0] || null;
+    }
+
+    async lookupPubMedByTitle(entry, signal) {
+      if (!entry.title) return null;
+      const cleanTitle = entry.title
+        .replace(/["[\]():;]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 220);
+      if (!cleanTitle) return null;
+
+      const parts = [`${cleanTitle}[Title]`];
+      const hasAuthor = Boolean(entry.firstAuthor && entry.firstAuthor.length >= 2);
+      if (hasAuthor) {
+        const cleanAuthor = entry.firstAuthor.replace(/["[\]():;]/g, "").trim().slice(0, 60);
+        if (cleanAuthor) parts.push(`${cleanAuthor}[Author]`);
+      }
+      if (entry.year) {
+        parts.push(`${entry.year - 1}:${entry.year + 1}[PDAT]`);
+      }
+
+      let ids = await this.searchPubMedIds(parts.join(" AND "), signal);
+      if (ids.length === 0 && parts.length > 1) {
+        ids = await this.searchPubMedIds(`${cleanTitle}[Title]`, signal);
+      }
+      if (ids.length === 0) return null;
+
+      const candidates = await this.fetchPubMedSummaries(ids, signal);
+      return Evaluator.bestByTitle(entry, candidates);
     }
   }
 

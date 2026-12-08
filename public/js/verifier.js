@@ -48,10 +48,13 @@
 
           const okOa = await trySource("OpenAlex", () => client.lookupOpenAlexByDoi(entry.doi, signal));
           if (okOa) return okOa;
+
+          const okPm = await trySource("PubMed", () => client.lookupPubMedByDoi(entry.doi, signal));
+          if (okPm) return okPm;
         }
       }
 
-      // 3) Ohne ID: Titelsuche (S2 -> Crossref -> OpenAlex)
+      // 3) Ohne ID: Titelsuche (S2 -> Crossref -> OpenAlex -> PubMed)
       if (!entry.s2Id && entry.title) {
         const okS2 = await trySource("S2-Titelsuche", () => client.lookupS2ByTitle(entry, signal));
         if (okS2) return okS2;
@@ -62,6 +65,9 @@
 
           const okOa = await trySource("OpenAlex-Titelsuche", () => client.lookupOpenAlexByTitle(entry, signal));
           if (okOa) return okOa;
+
+          const okPm = await trySource("PubMed-Titelsuche", () => client.lookupPubMedByTitle(entry, signal));
+          if (okPm) return okPm;
         }
       }
 
@@ -78,6 +84,11 @@
           client.lookupOpenAlexByPmid(entry.pmid, signal)
         );
         if (okOaPmid) return okOaPmid;
+
+        const okPmPmid = await trySource("PubMed (PMID)", () =>
+          client.lookupPubMedByPmid(entry.pmid, signal)
+        );
+        if (okPmPmid) return okPmPmid;
       }
 
       if (!entry.doi && (entry.arxivId || entry.pmcId || entry.pmid) && useCrossrefFallback && entry.title) {
@@ -86,6 +97,9 @@
 
         const okOa = await trySource("OpenAlex-Titelsuche", () => client.lookupOpenAlexByTitle(entry, signal));
         if (okOa) return okOa;
+
+        const okPm = await trySource("PubMed-Titelsuche", () => client.lookupPubMedByTitle(entry, signal));
+        if (okPm) return okPm;
       }
 
       const substantive = attempts.find((a) => a.status !== "nicht_gefunden" && a.status !== "fehler");

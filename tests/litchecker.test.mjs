@@ -903,3 +903,87 @@ test("ReferenceParser skips post-'et al.' study group names (e.g. 'ATG-Fresenius
   // #7: Study Group is part of the actual title, followed directly by journal+year -> must NOT be stripped
   assert.equal(entries[1].title, "A report of the European Anti-ICAM-1 Renal Transplant Study Group");
 });
+
+test("Verifier falls back to PubMed-Titelsuche (esearch + esummary) when S2/Crossref/OpenAlex miss", async () => {
+  const [entry] = ReferenceParser.parse(
+    "1. Abbasi M, Chertow G, Hall Y. End-stage Renal Disease. Am Fam Physician 2010; 82: 1512."
+  );
+
+  const mockFetch = async (url) => {
+    if (url.includes("api.semanticscholar.org")) {
+      return { status: 429, headers: new Map(), json: async () => ({}) };
+    }
+    if (url.includes("api.crossref.org")) {
+      return { status: 200, headers: new Map(), json: async () => ({ message: { items: [] } }) };
+    }
+    if (url.includes("api.openalex.org")) {
+      return { status: 200, headers: new Map(), json: async () => ({ results: [] }) };
+    }
+    if (url.includes("eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({ esearchresult: { idlist: ["21166372"] } }),
+      };
+    }
+    if (url.includes("eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          result: {
+            "21166372": {
+              title: "End-stage Renal Disease.",
+              pubdate: "2010 Dec 15",
+              authors: [{ name: "Abbasi M" }, { name: "Chertow G" }, { name: "Hall Y" }],
+            },
+          },
+        }),
+      };
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async () => {};
+  const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(verdict.ok, true);
+  assert.equal(verdict.source, "PubMed-Titelsuche");
+});
+
+test("Verifier falls back to PubMed (PMID) when S2 and OpenAlex miss a PMID", async () => {
+  const [entry] = ReferenceParser.parse(
+    "6. Finke J, Bethge WA, et al. Standard graft-versus-host disease prophylaxis. Lancet Oncol. 2009;10:855-64. PubMed PMID: 19695955."
+  );
+
+  const mockFetch = async (url) => {
+    if (url.includes("api.semanticscholar.org")) {
+      return { status: 429, headers: new Map(), json: async () => ({}) };
+    }
+    if (url.includes("api.openalex.org")) {
+      return { status: 404, headers: new Map(), json: async () => ({}) };
+    }
+    if (url.includes("eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          result: {
+            "19695955": {
+              title: "Standard graft-versus-host disease prophylaxis with or without anti-T-cell globulin.",
+              pubdate: "2009 Sep",
+              authors: [{ name: "Finke J" }, { name: "Bethge WA" }],
+            },
+          },
+        }),
+      };
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async () => {};
+  const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(verdict.ok, true);
+  assert.equal(verdict.source, "PubMed (PMID)");
+});
