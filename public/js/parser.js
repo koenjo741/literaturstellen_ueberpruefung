@@ -7,8 +7,8 @@
     "^(?:(?:Page|Seite)\\s+)?\\d{1,4}(?:\\s*(?:of|von|\\/)\\s*\\d{1,4})?$",
     // Kapitel-Kopfzeilen in Dissertationen ("Chapter 6", "Kapitel 4 – Diskussion")
     "^(?:Chapter|Kapitel)\\s+\\d+(?:\\s*[|·–—-]\\s*.{1,60})?$",
-    // Literaturverzeichnis-Überschriften (inkl. mehrstufig wie "7.6 References")
-    "^(?:\\d+(?:\\.\\d+)*\\.?\\s+)?(?:Selected\\s+)?(?:References|Literaturverzeichnis|Literatur|Bibliography|Quellenverzeichnis|Works Cited)$",
+    // Literaturverzeichnis-Überschriften (inkl. mehrstufig wie "7.6 References" / "14. Literature Cited")
+    "^(?:\\d+(?:\\.\\d+)*\\.?\\s+)?(?:Selected\\s+)?(?:References|Reference\\s+List|List\\s+of\\s+References|Literature\\s+Cited|Cited\\s+Literature|Literature|Bibliography|Works\\s+Cited|Literaturverzeichnis|Literaturangaben|Literatur|Quellenverzeichnis|Quellenangaben|Quellen|Bibliographie|Bibliografie)$",
     // Meta-Hinweise & Verlagskopfzeilen (APA, Springer, NEJM, Hogrefe, ZfP, Elsevier)
     "^References marked with \\*",
     "^These references are in PubMed\\.",
@@ -75,7 +75,7 @@
     DOI_RE: /(?:\bdoi:\s*|https?:\/\/(?:dx\.)?doi\.org\/|\b)(10\.\d{4,9}\/[^\s,;[\]|]+)/i,
     ARXIV_RE: /(?:arxiv\.org\/(?:abs|pdf)\/|arXiv:\s*|10\.48550\/arxiv\.)(\d{4}\.\d{4,5})(?:v\d+)?/i,
     PMC_RE: /(?:pmc\/articles\/|\b)(PMC\d{5,9})\b/i,
-    PMID_RE: /\bPMID:\s*(\d{5,9})\b/i,
+    PMID_RE: /(?:\bPMID:\s*|pubmed\.ncbi\.nlm\.nih\.gov\/)(\d{5,9})\b/i,
     URL_RE: /(https?:\/\/[^\s,;)<>]+)/i,
     YEAR_RE: /\b(19\d{2}|20\d{2})\b/,
     APA_YEAR_RE: /\(((?:19|20)\d{2})[a-z]?(?:\/\d{4}|,\s*[A-Za-z]+(?:\s+\d{1,2})?)?\)\.\s+/,

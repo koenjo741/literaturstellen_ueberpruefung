@@ -1026,3 +1026,21 @@ test("PdfExtractor.extractReferencesSection skips TOC entries, slices from last 
   assert.equal(res2.usedSectionSlice, false);
   assert.equal(ReferenceParser.parse(res2.text).length, 2);
 });
+
+test("PdfExtractor recognizes '14. Literature Cited' headings and ReferenceParser extracts PMIDs from pubmed.ncbi.nlm.nih.gov URLs", () => {
+  const thesisPages = [
+    "Table of contents\n1. Abstract ...... 5\n14. Literature Cited ...... 100\n",
+    "1. Abstract\nSome body text.",
+    "14. Literature Cited\n1. FARBER S, DIAMOND LK. Temporary remissions in acute leukemia. N Engl J Med 1948; 238(23):787-93.\n30. Kapturczak MH, Meier-Kriesche HU, Kaplan B. Pharmacology of calcineurin antagonists. Transplantation proceedings 2004; 36(2 Suppl):25S-32S. Available from: URL: https://pubmed.ncbi.nlm.nih.gov/15041303/.",
+  ];
+  const res = PdfExtractor.extractReferencesSection(thesisPages);
+  assert.equal(res.usedSectionSlice, true);
+  assert.ok(res.text.startsWith("14. Literature Cited"));
+
+  const entries = ReferenceParser.parse(res.text);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].num, 1);
+  assert.equal(entries[1].num, 30);
+  assert.equal(entries[1].pmid, "15041303");
+  assert.equal(entries[1].s2Id, "PMID:15041303");
+});

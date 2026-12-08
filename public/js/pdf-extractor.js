@@ -7,7 +7,7 @@
   const PDFJS_WORKER_URL = `${PDFJS_CDN_BASE}/pdf.worker.min.mjs`;
 
   const REF_HEADING_RE =
-    /^(?:\d+(?:\.\d+)*\.?\s+)?(?:Selected\s+)?(?:References|Literaturverzeichnis|Literatur|Bibliography|Quellenverzeichnis|Works Cited)$/i;
+    /^(?:\d+(?:\.\d+)*\.?\s+)?(?:Selected\s+)?(?:References|Reference\s+List|List\s+of\s+References|Literature\s+Cited|Cited\s+Literature|Literature|Bibliography|Works\s+Cited|Literaturverzeichnis|Literaturangaben|Literatur|Quellenverzeichnis|Quellenangaben|Quellen|Bibliographie|Bibliografie)$/i;
 
   let pdfjsPromise = null;
 
