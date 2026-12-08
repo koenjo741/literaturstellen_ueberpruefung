@@ -1461,3 +1461,21 @@ test("ReferenceParser strips '; YYYY' from titles and url-check extracts CRAN h2
   const pdfTitles = extractPdfMetadataTitle("%PDF-1.5\n<< /Title (WHO Clinical Guidelines 2025) >>");
   assert.deepEqual(pdfTitles, ["WHO Clinical Guidelines 2025"]);
 });
+
+test("Verifier surfaces clear guidance message for unindexed book chapters without DOI", async () => {
+  const [entry] = ReferenceParser.parse(
+    "3. American College of Surgeons Committee on Trauma. Prehospital trauma care. In: Rotondo MF, Cribari C, Smith RS, eds. Resources for the Optimal Care of the Injured Patient. Chicago, IL: American College of Surgeons; 2014:23–29."
+  );
+
+  const mockFetch = async () => ({
+    status: 200,
+    headers: new Map(),
+    json: async () => ({ data: [], message: { items: [] }, results: [], esearchresult: { idlist: [] } }),
+  });
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async () => {};
+  const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(verdict.ok, false);
+  assert.equal(verdict.status, "nicht_gefunden");
+  assert.ok(verdict.detail.includes("Buchkapitel/Sammelband ohne DOI"));
+});

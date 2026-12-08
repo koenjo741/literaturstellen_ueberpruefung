@@ -1,6 +1,6 @@
 {
   "name": "literaturstellen-ueberpruefung",
-  "version": "1.20.3",
+  "version": "1.20.4",
   "description": "Web-Tool zur Überprüfung wissenschaftlicher Literaturverzeichnisse gegen Semantic Scholar, Crossref, DataCite, OpenAlex, PubMed und Live-Web-URLs inkl. lokalem PDF-Import.",
   "type": "module",
   "scripts": {

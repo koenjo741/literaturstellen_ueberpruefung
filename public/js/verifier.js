@@ -27,6 +27,13 @@
         ? "fehler"
         : "nicht_gefunden";
 
+    const isBookChapterWithoutId =
+      !entry.doi &&
+      !entry.arxivId &&
+      !entry.pmid &&
+      !entry.pmcId &&
+      /\.\s+In:\s+/i.test(entry.raw || "");
+
     const webAttempt = attempts.find((a) => a.source === "Web-URL");
     let detail = attempts.map((a) => a.detail).join(" | ") || "Keine prüfbare ID oder Titel erkannt.";
     if (entry.url && !entry.doi && !entry.arxivId && webAttempt && webAttempt.status === "fehler") {
@@ -34,6 +41,9 @@
     } else if (entry.url && !entry.doi && !entry.arxivId && status === "nicht_gefunden") {
       detail =
         "Web-/Presse-/Behördenquelle ohne DOI (nicht in Fachdatenbanken indexiert) – bitte über den Link manuell prüfen.";
+    } else if (isBookChapterWithoutId && status === "nicht_gefunden") {
+      detail =
+        "Buchkapitel/Sammelband ohne DOI (nicht in Fachdatenbanken indexiert) – bitte über Google Scholar manuell prüfen.";
     }
 
     return {
