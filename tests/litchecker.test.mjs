@@ -1592,3 +1592,38 @@ test("ReferenceParser strips generational suffixes (III, II, Jr., Sr.) when extr
   assert.equal(entries[0].firstAuthor, "Bradley");
   assert.equal(entries[1].firstAuthor, "Smith");
 });
+
+test("ReferenceParser & PdfExtractor handle bare space-numbered thesis bibliographies with wrapped numeric lines and DOI tails", () => {
+  const pages = [
+    "Table of Contents\n23. References ........................ 128",
+    [
+      "February 10, 2026 k12007368 128/167",
+      "23. References",
+      "1 Bray F, Laversanne M, Sung H, et al. Global cancer statistics 2022. CA Cancer J Clin 2024; 74: 229–63. https://doi.org/10.3322/caac.21834",
+      "2 Hanahan D, Weinberg RA. Hallmarks of cancer: the next generation. Cell 2011; 144: 646–",
+      "74. https://doi.org/10.1016/j.cell.2011.02.013",
+      "3 Liu S, Wang Y, Feng J, Liu Z, Zhou S. Building an Organ-Wide Macroscopic View of Cancer Hallmarks. Cancer Discov 2024; 14: 2041–46. https://doi.org/10.1158/2159-8290.CD-24-",
+      "0833",
+      "4 Ó Murchú M, Lin X, Tutty MA, et al. Enhancing cancer radiotherapy efficacy using NanOx.",
+      "1 for cancer therapy. Cancer Lett 2024; 611: 217406. https://doi.org/10.1016/j.canlet.2024.217406",
+      "5 European Medicines Agency. Scientific recommendations. EMA/140033/2021. https://example.org/file?src=https%3A%2F%",
+      "2Fexample.eu%2Fdoc.xlsx (accessed Aug 12, 2025).",
+    ].join("\n"),
+  ];
+
+  const extracted = PdfExtractor.extractReferencesSection(pages, ReferenceParser);
+  assert.equal(extracted.usedSectionSlice, true);
+
+  const entries = ReferenceParser.parse(extracted.text);
+  assert.equal(entries.length, 5);
+  assert.deepEqual(
+    Array.from(entries, (e) => e.num),
+    [1, 2, 3, 4, 5]
+  );
+  assert.equal(entries[1].doi, "10.1016/j.cell.2011.02.013");
+  assert.ok(entries[1].raw.includes("646–74."));
+  assert.equal(entries[2].doi, "10.1158/2159-8290.CD-24-0833");
+  assert.equal(entries[3].firstAuthor, "Murchú");
+  assert.equal(entries[3].doi, "10.1016/j.canlet.2024.217406");
+  assert.equal(entries[4].url, "https://example.org/file?src=https%3A%2F%2Fexample.eu%2Fdoc.xlsx");
+});

@@ -103,6 +103,7 @@
     APA_ENTRY_START_RE: /^(?:\*?\s*(?:(?:[Vv]an|[Vv]on|[Dd]e|[Dd]el|[Dd]er|[Dd]en|[Dd]a|[Dd]i|[Ll]e|[Ll]a)\s+)*[A-ZÄÖÜČŠŽÁÉÍÓÚÀÈÌÒÙ][A-Za-zÄÖÜäöüßČčŠšŽžÁáÉéÍíÓóÚúÀàÈèÌìÒòÙùŁłØøÅå'\-]{1,35},\s+[A-ZÄÖÜ]\.|\*?[A-Z][A-Za-z0-9\s&.\-]{2,50}\.\s*\((?:19|20)\d{2}[a-z]?(?:\/\d{4}|,\s*[A-Za-z]+)?\)\.)/,
     NUMBERED_LINE_RE: /^\s*(?:\[(\d+)\]|(\d+)[.)]|\((\d+)\))\s+(.*)$/,
     STANDALONE_NUM_RE: /^\s*(?:\[(\d+)\]|(\d+)[.)]|\((\d+)\))\s*$/,
+    BARE_NUMBERED_LINE_RE: /^\s*(\d{1,4})\s+(?!(?:https?:|doi:|www\.))([\p{L}"„“*][^\n]*)$/u,
     PORTAL_LINE_RE: /^(?:(?:Article|PubMed|Google\s*Scholar|Crossref|Full\s*Text(?:\s*\(PDF\))?|View\s+in\s+Article|Download\s+PDF|PMC|CAS|Web\s*of\s*Science|Scopus(?:\s*\(\d+\))?)(?:,\s*opens in a new tab)?[\s,;|]*)+$/i,
     IEEE_AUTHOR_TOKEN_RE: /^(?:(?:[A-ZÄÖÜ]\.(?:\s*-?\s*[A-ZÄÖÜ]\.)*)\s+(?:(?:van|von|de|del|der|den|da|di|y|al-)\s+)*[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+|(?:[A-Z]\.(?:[\s-]*[A-Z]\.)*)\s+et\s+al\.|et\s+al\.)$/,
     IEEE_VENUE_START_RE: /^(?:in:|(?:19|20)\d{2}\b|\((?:19|20)\d{2}\)|IEEE\b|ACM\b|Proc\.|Proceedings\b|J\.|Nat\.|Nature\b|Science\b|Sci\.|Lancet\b|Front\.|Appl\.|Inf\.|Future\b|Procedia\b|PeerJ\b|Int\.|Comput\.|arXiv\b|Vol\.|pp\.)/i,
@@ -388,7 +389,8 @@
     joinContinuation(prevText, nextLine) {
       if (!prevText) return nextLine;
       if (prevText.endsWith("/")) return prevText + nextLine;
-      if (/https?:\/\/\S+-$|10\.\d{4,9}\/\S+-$/.test(prevText)) return prevText + nextLine;
+      if (/https?:\/\/\S+[-%]$|10\.\d{4,9}\/\S+-$/.test(prevText)) return prevText + nextLine;
+      if (/\d[–—-]$/.test(prevText) && /^\d/.test(nextLine)) return prevText + nextLine;
       if (/10\.\d{4,9}\/[A-Za-z0-9.\-]+$/.test(prevText) && /^\(\d{2}\)[0-9A-Za-z][0-9A-Za-z\-]+/.test(nextLine)) {
         return prevText + nextLine;
       }
@@ -462,9 +464,57 @@
       last.lines.push(line);
     },
 
-    parseNumberedLines(lines) {
+    detectNumberingMode(cleanLines) {
+      let hasStandardAny = false;
+      let standardSeqCount = 0;
+      let lastStandardNum = 0;
+      let bareSeqCount = 0;
+      let lastBareNum = 0;
+
+      for (const rawLine of cleanLines) {
+        const line = rawLine.trim();
+        if (!line || this.STOP_SECTION_RE.test(line)) continue;
+
+        const mStd = line.match(this.NUMBERED_LINE_RE) || line.match(this.STANDALONE_NUM_RE);
+        if (mStd) {
+          hasStandardAny = true;
+          const num = parseInt(mStd[1] || mStd[2] || mStd[3], 10);
+          if (lastStandardNum === 0) {
+            if (num >= 1 && num <= 5) {
+              lastStandardNum = num;
+              standardSeqCount = 1;
+            }
+          } else if (num > lastStandardNum && num <= lastStandardNum + 3) {
+            lastStandardNum = num;
+            standardSeqCount++;
+          }
+          continue;
+        }
+
+        const mBare = line.match(this.BARE_NUMBERED_LINE_RE);
+        if (mBare) {
+          const num = parseInt(mBare[1], 10);
+          if (lastBareNum === 0) {
+            if (num >= 1 && num <= 5) {
+              lastBareNum = num;
+              bareSeqCount = 1;
+            }
+          } else if (num > lastBareNum && num <= lastBareNum + 3) {
+            lastBareNum = num;
+            bareSeqCount++;
+          }
+        }
+      }
+
+      if (bareSeqCount >= 3 && bareSeqCount > standardSeqCount) {
+        return "bare";
+      }
+      return hasStandardAny ? "standard" : "none";
+    },
+
+    parseNumberedLines(lines, { mode = "standard" } = {}) {
       const rawBlocks = [];
-      let lockedStyle = null;
+      let lockedStyle = mode === "bare" ? "bare" : null;
       let skipNextRunningTitle = false;
       let inSkippedRegion = false;
 
@@ -472,6 +522,13 @@
         for (let k = startIdx; k < lines.length; k++) {
           const probe = lines[k].trim();
           if (!probe) continue;
+          if (lockedStyle === "bare") {
+            const bm = probe.match(this.BARE_NUMBERED_LINE_RE);
+            if (!bm) continue;
+            const bNum = parseInt(bm[1], 10);
+            if (bNum >= expectedMinNum && bNum <= expectedMinNum + 3) return true;
+            continue;
+          }
           const pm = probe.match(this.NUMBERED_LINE_RE) || probe.match(this.STANDALONE_NUM_RE);
           if (!pm) continue;
           const pStyle = pm[1] ? "bracket" : pm[2] ? "dot" : "paren";
@@ -488,7 +545,13 @@
         const line = lines[i].trim();
         if (!line) continue;
 
-        if (this.PAGE_HEADER_RE.test(line) || this.PORTAL_LINE_RE.test(line)) {
+        const isWrappedNumericIdTail =
+          !inSkippedRegion &&
+          rawBlocks.length > 0 &&
+          /^\d{1,4}$/.test(line) &&
+          /(?:https?:\/\/\S+|10\.\d{4,9}\/\S+)[-/.]$/i.test(rawBlocks[rawBlocks.length - 1].text);
+
+        if (!isWrappedNumericIdTail && (this.PAGE_HEADER_RE.test(line) || this.PORTAL_LINE_RE.test(line))) {
           if (/^n engl j med\s+\d+;\d+\s+nejm\.org\b/i.test(line)) {
             skipNextRunningTitle = true;
           }
@@ -499,6 +562,7 @@
           if (
             !this.NUMBERED_LINE_RE.test(line) &&
             !this.STANDALONE_NUM_RE.test(line) &&
+            !(lockedStyle === "bare" && this.BARE_NUMBERED_LINE_RE.test(line)) &&
             !/[.;:]/.test(line) &&
             line.length <= 90
           ) {
@@ -522,6 +586,37 @@
           hasFollowingSequentialRef(i + 1, rawBlocks[rawBlocks.length - 1].num + 1)
         ) {
           inSkippedRegion = true;
+          continue;
+        }
+
+        if (lockedStyle === "bare") {
+          const mBare = line.match(this.BARE_NUMBERED_LINE_RE);
+          if (mBare) {
+            const num = parseInt(mBare[1], 10);
+            const restText = mBare[2].trim();
+            const prevBlock = rawBlocks.length > 0 ? rawBlocks[rawBlocks.length - 1] : null;
+            const lastNum = prevBlock ? prevBlock.num : 0;
+
+            if (inSkippedRegion) {
+              if (num > lastNum && num <= lastNum + 5) {
+                inSkippedRegion = false;
+                rawBlocks.push({ num, text: restText, lines: restText ? [restText] : [] });
+              }
+              continue;
+            }
+
+            const isValidBareStart =
+              (rawBlocks.length === 0 && num >= 1 && num <= 5) ||
+              (rawBlocks.length > 0 && num > lastNum && num <= lastNum + 3);
+
+            if (isValidBareStart) {
+              rawBlocks.push({ num, text: restText, lines: restText ? [restText] : [] });
+              continue;
+            }
+          }
+          if (!inSkippedRegion) {
+            this.appendToLastBlock(rawBlocks, line);
+          }
           continue;
         }
 
@@ -693,15 +788,12 @@
         return t && !this.PAGE_HEADER_RE.test(t) && !this.PORTAL_LINE_RE.test(t);
       });
 
-      const hasNumbered = cleanLines.some(
-        (line) =>
-          !this.STOP_SECTION_RE.test(line.trim()) &&
-          (this.NUMBERED_LINE_RE.test(line) || this.STANDALONE_NUM_RE.test(line))
-      );
+      const numberingMode = this.detectNumberingMode(cleanLines);
 
-      const rawBlocks = hasNumbered
-        ? this.parseNumberedLines(lines)
-        : this.parseUnnumberedLines(normalized, lines, cleanLines);
+      const rawBlocks =
+        numberingMode !== "none"
+          ? this.parseNumberedLines(lines, { mode: numberingMode })
+          : this.parseUnnumberedLines(normalized, lines, cleanLines);
 
       return rawBlocks.map((block) => this.parseEntryBlock(block));
     },
