@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const { CONFIG, TextUtils, ReferenceParser, ApiClient, Verifier } = window.LitChecker;
+  const { CONFIG, TextUtils, ReferenceParser, ApiClient, Verifier, PdfExtractor } = window.LitChecker;
 
   const SAMPLE_REFERENCES = [
     "1.\tEsteva A, Kuprel B, Novoa RA, Ko J, Swetter SM, Blau HM et al. Dermatologist-level classification of skin cancer with deep neural networks. Nature 2017; 542(7639):115–8. doi: 10.1038/nature21056.",
@@ -13,6 +13,8 @@
 
   const dom = {
     themeToggle: document.getElementById("themeToggle"),
+    pdfDropzone: document.getElementById("pdfDropzone"),
+    pdfFileInput: document.getElementById("pdfFileInput"),
     inputRefs: document.getElementById("inputRefs"),
     btnVerify: document.getElementById("btnVerify"),
     btnCancel: document.getElementById("btnCancel"),
@@ -285,6 +287,64 @@
     const current = document.documentElement.getAttribute("data-theme") || "dark";
     applyTheme(current === "dark" ? "light" : "dark");
   });
+
+  async function handlePdfFile(file) {
+    if (!file || state.running) return;
+    dom.progressWrap.classList.add("active");
+    showNotice("");
+    try {
+      const { text, pageCount, usedSectionSlice, detectedCount } = await PdfExtractor.extractFromFile(file, {
+        onProgress: (done, total, label) => setProgress(done, total, label),
+      });
+      dom.inputRefs.value = text;
+      updateParsedCount();
+      dom.progressWrap.classList.remove("active");
+      const scopeHint = usedSectionSlice ? "Literaturverzeichnis automatisch erkannt" : "gesamter PDF-Text übernommen";
+      showNotice(
+        `PDF „${file.name}“ (${pageCount} Seite${pageCount === 1 ? "" : "n"}) lokal eingelesen (${scopeHint}) – ${detectedCount} Literaturstelle${detectedCount === 1 ? "" : "n"} erkannt. Klicke auf „Literaturstellen prüfen“.`
+      );
+    } catch (err) {
+      dom.progressWrap.classList.remove("active");
+      showNotice(`PDF-Import fehlgeschlagen: ${(err && err.message) || String(err)}`);
+    } finally {
+      dom.pdfFileInput.value = "";
+    }
+  }
+
+  dom.pdfDropzone.addEventListener("click", () => {
+    if (!state.running) dom.pdfFileInput.click();
+  });
+
+  dom.pdfDropzone.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && !state.running) {
+      e.preventDefault();
+      dom.pdfFileInput.click();
+    }
+  });
+
+  dom.pdfFileInput.addEventListener("change", () => {
+    const file = dom.pdfFileInput.files && dom.pdfFileInput.files[0];
+    if (file) handlePdfFile(file);
+  });
+
+  const attachDropHandlers = (el) => {
+    el.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dom.pdfDropzone.classList.add("drag-over");
+    });
+    el.addEventListener("dragleave", () => {
+      dom.pdfDropzone.classList.remove("drag-over");
+    });
+    el.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dom.pdfDropzone.classList.remove("drag-over");
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) handlePdfFile(file);
+    });
+  };
+
+  attachDropHandlers(dom.pdfDropzone);
+  attachDropHandlers(dom.inputRefs);
 
   dom.inputRefs.addEventListener("input", updateParsedCount);
   dom.btnVerify.addEventListener("click", runVerification);

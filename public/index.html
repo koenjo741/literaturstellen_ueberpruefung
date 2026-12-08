@@ -27,12 +27,21 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.15.0</span>
+        <span class="badge-version">v1.16.0</span>
       </div>
     </header>
 
     <section class="card">
-      <label class="field-label" for="inputRefs">Literaturverzeichnis einfügen (Paste)</label>
+      <div id="pdfDropzone" class="pdf-dropzone" role="button" tabindex="0" aria-label="PDF-Datei hochladen oder hier ablegen">
+        <div class="pdf-dropzone-text">
+          <span class="pdf-dropzone-title">📄 PDF hier ablegen oder Datei auswählen</span>
+          <span class="pdf-dropzone-hint">100 % lokal im Browser – Literaturverzeichnis wird automatisch extrahiert (kein Server-Upload)</span>
+        </div>
+        <span class="btn-secondary btn-sm">PDF wählen</span>
+        <input id="pdfFileInput" type="file" accept=".pdf,application/pdf" hidden />
+      </div>
+
+      <label class="field-label" for="inputRefs">Literaturverzeichnis einfügen (Paste oder PDF-Import)</label>
       <textarea
         id="inputRefs"
         placeholder="Beliebiges Literaturverzeichnis hier einfügen (nummeriert z. B. '1. Autor...' oder '[1] ...' oder unnummeriert im APA-/Harvard-Stil)..."
@@ -134,6 +143,7 @@
   <script defer src="js/evaluator.js"></script>
   <script defer src="js/api-client.js"></script>
   <script defer src="js/verifier.js"></script>
+  <script defer src="js/pdf-extractor.js"></script>
   <script defer src="js/app.js"></script>
 </body>
 </html>

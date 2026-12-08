@@ -14,6 +14,7 @@ const CORE_MODULES = [
   "js/evaluator.js",
   "js/api-client.js",
   "js/verifier.js",
+  "js/pdf-extractor.js",
 ];
 
 const sandbox = {
@@ -37,7 +38,7 @@ for (const rel of CORE_MODULES) {
   vm.runInContext(code, vmContext, { filename: rel });
 }
 
-const { TextUtils, ReferenceParser, Evaluator, ApiClient, Verifier } = sandbox.LitChecker;
+const { TextUtils, ReferenceParser, Evaluator, ApiClient, Verifier, PdfExtractor } = sandbox.LitChecker;
 
 test("TextUtils.formatVerdictLine produces exact required output format", () => {
   assert.equal(TextUtils.formatVerdictLine(1, true), "001 --- OK");
@@ -986,4 +987,42 @@ test("Verifier falls back to PubMed (PMID) when S2 and OpenAlex miss a PMID", as
   const verdict = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
   assert.equal(verdict.ok, true);
   assert.equal(verdict.source, "PubMed (PMID)");
+});
+
+test("PdfExtractor.reconstructPageLines groups same-baseline spans and preserves 2-column reading order", () => {
+  const items = [
+    // Left column line 1 (y=700)
+    { str: "1.", transform: [1, 0, 0, 1, 50, 700], width: 10, hasEOL: false },
+    { str: "Smith A.", transform: [1, 0, 0, 1, 65, 700], width: 40, hasEOL: false },
+    { str: "First title.", transform: [1, 0, 0, 1, 110, 700], width: 55, hasEOL: true },
+    // Left column line 2 (y=685)
+    { str: "Lancet 2024;400:1-5.", transform: [1, 0, 0, 1, 50, 685], width: 90, hasEOL: true },
+    // Right column jumps back up to y=700
+    { str: "2.", transform: [1, 0, 0, 1, 320, 700], width: 10, hasEOL: false },
+    { str: "Jones B. Second title.", transform: [1, 0, 0, 1, 335, 700], width: 95, hasEOL: true },
+  ];
+
+  const text = PdfExtractor.reconstructPageLines(items);
+  assert.equal(text, "1. Smith A. First title.\nLancet 2024;400:1-5.\n2. Jones B. Second title.");
+});
+
+test("PdfExtractor.extractReferencesSection skips TOC entries, slices from last heading, and falls back when no heading exists", () => {
+  const fullPaper = [
+    "Table of Contents\n1. Introduction ...... 1\n9. References ...... 12\n",
+    "1. Introduction\nSome body text citing [1] and [2].",
+    "9. References\n1. Smith A. First study on biomarkers. Lancet 2020;395:10-20.\n2. Jones B. Second study on therapy. JAMA 2021;325:30-40.",
+  ];
+  const res = PdfExtractor.extractReferencesSection(fullPaper);
+  assert.equal(res.usedSectionSlice, true);
+  assert.ok(res.text.startsWith("9. References"));
+  assert.ok(!res.text.includes("Some body text"));
+  assert.equal(ReferenceParser.parse(res.text).length, 2);
+
+  // Extract without heading -> falls back to full text cleanly
+  const noHeading = [
+    "12. Cai X, Song H. Population pharmacokinetics. Eur J Pharm Sci. 2020;152:105448.\n13. Zhao CY, Jiao Z. External evaluation. Br J Clin Pharmacol. 2016;81:891-907.",
+  ];
+  const res2 = PdfExtractor.extractReferencesSection(noHeading);
+  assert.equal(res2.usedSectionSlice, false);
+  assert.equal(ReferenceParser.parse(res2.text).length, 2);
 });
