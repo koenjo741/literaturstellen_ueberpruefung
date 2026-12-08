@@ -136,14 +136,16 @@
         }
       }
 
-      // 2b) ClinicalTrials.gov-Studienlinks direkt über Web-URL/API-v2 prüfen (spart 5 unnötige Paper-Suchen)
+      // 2b) ClinicalTrials.gov-Studien (NCT-ID mit oder ohne URL) direkt über offizielle API v2 prüfen
+      const isClinicalTrialsEntry =
+        !entry.doi && !entry.arxivId && !entry.pmcId && !entry.pmid && Boolean(entry.nctId);
       const isClinicalTrialsUrl =
-        !entry.doi &&
-        !entry.arxivId &&
         Boolean(entry.url) &&
         /^https?:\/\/(?:www\.)?clinicaltrials\.gov\/(?:study|ct2\/show)\/NCT\d{6,10}\b/i.test(entry.url);
-      if (isClinicalTrialsUrl && useCrossrefFallback && typeof client.lookupWebUrl === "function") {
-        const okCt = await trySource("Web-URL", () => client.lookupWebUrl(entry.url, signal));
+      if (isClinicalTrialsEntry && useCrossrefFallback && typeof client.lookupClinicalTrialsByNct === "function") {
+        const okCt = await trySource("ClinicalTrials.gov", () =>
+          client.lookupClinicalTrialsByNct(entry.nctId, signal)
+        );
         if (okCt) return okCt;
       }
 
@@ -196,7 +198,14 @@
       }
 
       // 5) Reine Web-/Behördenquelle ohne DOI/arXiv: serverseitiger Web-URL-Check (HTTP 200 + Titelabgleich)
-      if (!isClinicalTrialsUrl && !entry.doi && !entry.arxivId && entry.url && useCrossrefFallback && typeof client.lookupWebUrl === "function") {
+      if (
+        !(isClinicalTrialsEntry && isClinicalTrialsUrl) &&
+        !entry.doi &&
+        !entry.arxivId &&
+        entry.url &&
+        useCrossrefFallback &&
+        typeof client.lookupWebUrl === "function"
+      ) {
         const okWeb = await trySource("Web-URL", () => client.lookupWebUrl(entry.url, signal));
         if (okWeb) return okWeb;
       }

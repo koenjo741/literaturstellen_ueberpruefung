@@ -97,6 +97,7 @@
     ARXIV_RE: /(?:arxiv\.org\/(?:abs|pdf)\/|arXiv:\s*|10\.48550\/arxiv\.)(\d{4}\.\d{4,5})(?:v\d+)?/i,
     PMC_RE: /(?:pmc\/articles\/|\b)(PMC\d{5,9})\b/i,
     PMID_RE: /(?:\bPMID:\s*|pubmed\.ncbi\.nlm\.nih\.gov\/)(\d{5,9})\b/i,
+    NCT_RE: /\b(NCT\d{6,10})\b/i,
     URL_RE: /(https?:\/\/[^\s,;)<>]+)/i,
     YEAR_RE: /\b(19\d{2}|20\d{2})\b/,
     APA_YEAR_RE: /\(((?:19|20)\d{2})[a-z]?(?:\/\d{4}|,\s*[A-Za-z]+(?:\s+\d{1,2})?)?\)\.\s+/,
@@ -737,12 +738,14 @@
       const arxivMatch = text.match(this.ARXIV_RE);
       const pmcMatch = text.match(this.PMC_RE);
       const pmidMatch = text.match(this.PMID_RE);
+      const nctMatch = text.match(this.NCT_RE);
       const urlMatch = text.match(this.URL_RE);
 
       const doi = doiMatch ? this.cleanDoi(doiMatch[1]) : null;
       const arxivId = arxivMatch ? arxivMatch[1] : null;
       const pmcId = pmcMatch ? pmcMatch[1].toUpperCase() : null;
       const pmid = pmidMatch ? pmidMatch[1] : null;
+      const nctId = nctMatch ? nctMatch[1].toUpperCase() : null;
       const url = urlMatch ? this.cleanUrl(urlMatch[1]) : null;
       const s2Id = this.resolveS2Id({ doi, arxivId, pmcId, pmid });
 
@@ -768,6 +771,7 @@
         arxivId,
         pmcId,
         pmid,
+        nctId,
         url,
         s2Id,
         title,

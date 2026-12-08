@@ -108,19 +108,24 @@
       return { source: "PubMed", titles, years, authors, isRetracted };
     },
 
-    candidateFromWebUrl(payload) {
+    candidateFromWebUrl(payload, sourceName = "Web-URL") {
       if (!payload || !payload.ok || !Array.isArray(payload.titles) || payload.titles.length === 0) {
         return null;
       }
       const titles = payload.titles.map((t) => TextUtils.cleanMarkup(t)).filter(Boolean);
       if (titles.length === 0) return null;
       return {
-        source: "Web-URL",
+        source: sourceName,
         titles,
         years: new Set(),
         authors: [],
         requireTitleMatch: true,
+        allowMissingYear: true,
       };
+    },
+
+    candidateFromClinicalTrials(payload) {
+      return this.candidateFromWebUrl(payload, "ClinicalTrials.gov");
     },
 
     bestByTitle(entry, candidates, threshold = CONFIG.DEFAULT_TITLE_THRESHOLD) {
@@ -247,7 +252,7 @@
       }
 
       const missingFields = [];
-      if (!entry.year && yearsSorted.length > 0 && sourceLabel !== "Web-URL") {
+      if (!entry.year && yearsSorted.length > 0 && !candidate.allowMissingYear) {
         missingFields.push("Publikationsjahr fehlt");
       }
 

@@ -412,6 +412,28 @@
       }
       return Evaluator.candidateFromWebUrl(data);
     }
+
+    async lookupClinicalTrialsByNct(nctId, signal) {
+      if (!nctId || !/^NCT\d{6,10}$/i.test(nctId) || !this.useS2Proxy) return null;
+      const cleanNct = nctId.toUpperCase();
+      const ctUrl = `https://clinicaltrials.gov/study/${cleanNct}`;
+      const proxyUrl = `${CONFIG.URL_CHECK_PROXY_URL}?url=${encodeURIComponent(ctUrl)}`;
+      const data = await this.fetchJson(proxyUrl, { bucket: "web", retries: 0, signal });
+      if (!data) return null;
+      if (!data.ok) {
+        if (data.httpStatus === 404) {
+          throw new Error(`Studie ${cleanNct} auf ClinicalTrials.gov nicht gefunden (HTTP 404)`);
+        }
+        if (data.httpStatus >= 400) {
+          throw new Error(`HTTP ${data.httpStatus} (ClinicalTrials.gov nicht erreichbar)`);
+        }
+        if (data.error) {
+          throw new Error(data.error);
+        }
+        return null;
+      }
+      return Evaluator.candidateFromClinicalTrials(data);
+    }
   }
 
   global.LitChecker = Object.assign(global.LitChecker || {}, { ApiClient });

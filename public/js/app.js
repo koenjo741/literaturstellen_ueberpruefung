@@ -197,7 +197,18 @@
     if (entry.doi) links.appendChild(createExternalLink(`https://doi.org/${encodeURI(entry.doi)}`, `DOI: ${entry.doi}`));
     if (entry.arxivId) links.appendChild(createExternalLink(`https://arxiv.org/abs/${encodeURIComponent(entry.arxivId)}`, `arXiv: ${entry.arxivId}`));
     if (entry.pmid) links.appendChild(createExternalLink(`https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(entry.pmid)}/`, `PubMed: ${entry.pmid}`));
-    if (entry.url && !entry.doi && !entry.arxivId && /^https?:\/\//i.test(entry.url)) {
+    if (entry.nctId) {
+      links.appendChild(
+        createExternalLink(`https://clinicaltrials.gov/study/${encodeURIComponent(entry.nctId)}`, `ClinicalTrials.gov: ${entry.nctId}`)
+      );
+    }
+    if (
+      entry.url &&
+      !entry.doi &&
+      !entry.arxivId &&
+      !(entry.nctId && /clinicaltrials\.gov/i.test(entry.url)) &&
+      /^https?:\/\//i.test(entry.url)
+    ) {
       links.appendChild(createExternalLink(entry.url, "Original-Link öffnen"));
     }
     const scholarQuery = entry.title || entry.raw.slice(0, 140);

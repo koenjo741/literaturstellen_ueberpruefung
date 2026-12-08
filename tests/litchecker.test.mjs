@@ -1661,6 +1661,7 @@ test("url-check extracts ClinicalTrials.gov NCT IDs and API v2 titles, and Verif
   const [entry] = ReferenceParser.parse(
     "10. AstraZeneca. AZD9291 Versus Gefitinib or Erlotinib in Patients With Locally Advanced or Metastatic Non-small Cell Lung Cancer. NCT02296125. https://clinicaltrials.gov/study/NCT02296125 (accessed Apr 23, 2025)."
   );
+  assert.equal(entry.nctId, "NCT02296125");
   const calledUrls = [];
   const mockFetch = async (url) => {
     calledUrls.push(url);
@@ -1672,12 +1673,22 @@ test("url-check extracts ClinicalTrials.gov NCT IDs and API v2 titles, and Verif
         json: async () => ({ ok: true, httpStatus: 200, titles }),
       };
     }
-    throw new Error("Should not call academic paper APIs before ClinicalTrials Web-URL check: " + url);
+    throw new Error("Should not call academic paper APIs before ClinicalTrials lookup: " + url);
   };
   const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: true });
   client.sleep = async () => {};
   const v = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
   assert.equal(v.ok, true);
-  assert.equal(v.source, "Web-URL");
+  assert.equal(v.source, "ClinicalTrials.gov");
   assert.equal(calledUrls.length, 1);
+
+  // Also verify NCT-only citation WITHOUT any URL
+  const [entryNoUrl] = ReferenceParser.parse(
+    "11. AstraZeneca. AZD9291 Versus Gefitinib or Erlotinib in Patients With Locally Advanced or Metastatic Non-small Cell Lung Cancer. NCT02296125."
+  );
+  assert.equal(entryNoUrl.nctId, "NCT02296125");
+  assert.equal(entryNoUrl.url, null);
+  const vNoUrl = await Verifier.checkEntry(entryNoUrl, client, { useCrossrefFallback: true });
+  assert.equal(vNoUrl.ok, true);
+  assert.equal(vNoUrl.source, "ClinicalTrials.gov");
 });

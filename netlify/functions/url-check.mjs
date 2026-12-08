@@ -162,7 +162,10 @@ export function extractClinicalTrialsTitles(payload) {
   const acronym = typeof id.acronym === "string" ? id.acronym.trim() : "";
   if (brief) titles.push(brief);
   if (official && official !== brief) titles.push(official);
-  if (acronym && brief) titles.push(`${acronym}: ${brief}`);
+  if (acronym && brief) {
+    titles.push(`${acronym}: ${brief}`);
+    titles.push(`${brief} (${acronym})`);
+  }
   return Array.from(new Set(titles));
 }
 
