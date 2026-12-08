@@ -206,7 +206,12 @@
 
       let tail = "";
       const apaMatch = rest.match(this.APA_YEAR_RE);
-      if (apaMatch && apaMatch.index < rest.length * 0.7) {
+      const beforeApa = apaMatch ? rest.slice(0, apaMatch.index) : "";
+      if (
+        apaMatch &&
+        apaMatch.index < rest.length * 0.7 &&
+        !/(?:https?:\/\/|\bdoi:\s*|\b10\.\d{4,9}\/)/i.test(beforeApa)
+      ) {
         tail = rest.slice(apaMatch.index + apaMatch[0].length);
       } else {
         const etAlMatch = rest.match(/\b(?:et\s+al\.|u\.\s*a\.)[;,]?\s+/i);
@@ -471,6 +476,17 @@
             continue;
           }
           break;
+        }
+        // Abbildungs-Panel-Labels (z. B. "a b c") zwischen zwei Referenzen überspringen
+        if (
+          !inSkippedRegion &&
+          rawBlocks.length > 0 &&
+          /^[a-h](?:\s+[a-h]){1,7}$/.test(line) &&
+          /\(\s*(?:19|20)\d{2}[a-z]?\s*\)\.?\s*$/.test(rawBlocks[rawBlocks.length - 1].text) &&
+          hasFollowingSequentialRef(i + 1, rawBlocks[rawBlocks.length - 1].num + 1)
+        ) {
+          inSkippedRegion = true;
+          continue;
         }
 
         const mInline = line.match(this.NUMBERED_LINE_RE);

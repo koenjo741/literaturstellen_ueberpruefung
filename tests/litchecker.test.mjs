@@ -1278,6 +1278,8 @@ test("ReferenceParser & Verifier handle multi-page Nature Medicine News & Views 
 1. Jagannath, S. et al. J. Clin. Oncol. 43, 2766–2771 (2025).
 2. Mikkilineni, L. et al. Nat. Med. https://doi.org/10.1038/s41591-026-04783-y
 (2026).
+a b c
+Normal intestinum, plasma cell-rich
 Fig. 1 | Microenvironmental changes induced by cilta-cel in the intestine.
 Panels b and c illustrate key components.
 nature medicine
@@ -1302,11 +1304,21 @@ The authors declare no competing interest.`;
   assert.equal(entries[0].year, 2025);
   assert.equal(entries[0].firstAuthor, "Jagannath");
 
-  // #2: title-less short citation with DOI -> title null, DOI extracted cleanly
+  // #2: title-less short citation with DOI -> diagram labels stripped, title null, DOI extracted cleanly
   assert.equal(entries[1].isShortCitation, true);
   assert.equal(entries[1].title, null);
   assert.equal(entries[1].doi, "10.1038/s41591-026-04783-y");
   assert.equal(entries[1].year, 2026);
+  assert.ok(!entries[1].raw.includes("Normal intestinum"));
+
+  // Even if figure labels are glued on the same line after "(2026).", APA_YEAR_RE must not treat them as title
+  const [glued] = ReferenceParser.parse(
+    "2. Mikkilineni, L. et al. Nat. Med. https://doi.org/10.1038/s41591-026-04783-y (2026). a b c Normal intestinum, plasma cell-rich Inflamed and PC-depleted microenvironment"
+  );
+  assert.equal(glued.isShortCitation, true);
+  assert.equal(glued.title, null);
+  assert.equal(glued.doi, "10.1038/s41591-026-04783-y");
+  assert.equal(glued.year, 2026);
 
   // Verify #1 via mocked PubMed structured short-citation lookup
   const mockFetch = async (url) => {
