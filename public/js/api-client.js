@@ -1,0 +1,245 @@
+(function (global) {
+  "use strict";
+
+  const { CONFIG, Evaluator } = global.LitChecker;
+
+  class ApiClient {
+    constructor({ apiKey = "", fetchImpl = null, onNotice = null, useS2Proxy = null } = {}) {
+      this.apiKey = (apiKey || "").trim();
+      this.fetchImpl = fetchImpl || global.fetch.bind(global);
+      this.onNotice = onNotice || (() => {});
+      this.useS2Proxy =
+        typeof useS2Proxy === "boolean"
+          ? useS2Proxy
+          : typeof global.location !== "undefined" && /^https?:$/i.test(global.location.protocol);
+      this.keyRejected = false;
+      this.lastRequestAt = { s2: 0, crossref: 0, datacite: 0, openalex: 0 };
+      this.s2Consecutive429 = 0;
+      this.s2CooldownUntil = 0;
+      this.cache = new Map();
+    }
+
+    getBucketGap(bucket) {
+      if (bucket === "s2") {
+        return this.apiKey && !this.keyRejected
+          ? CONFIG.S2_GAP_WITH_KEY_MS
+          : CONFIG.S2_GAP_NO_KEY_MS;
+      }
+      if (bucket === "datacite") return CONFIG.DATACITE_GAP_MS;
+      if (bucket === "openalex") return CONFIG.OPENALEX_GAP_MS;
+      return CONFIG.CROSSREF_GAP_MS;
+    }
+
+    async sleep(ms, signal) {
+      if (ms <= 0) return;
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          if (signal) signal.removeEventListener("abort", onAbort);
+          resolve();
+        }, ms);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(new DOMException("Aborted", "AbortError"));
+        };
+        if (signal) {
+          if (signal.aborted) {
+            onAbort();
+          } else {
+            signal.addEventListener("abort", onAbort, { once: true });
+          }
+        }
+      });
+    }
+
+    async throttle(bucket, gapMs, signal) {
+      const elapsed = Date.now() - (this.lastRequestAt[bucket] || 0);
+      if (elapsed < gapMs) {
+        await this.sleep(gapMs - elapsed, signal);
+      }
+      this.lastRequestAt[bucket] = Date.now();
+    }
+
+    isS2InCooldown() {
+      return Date.now() < this.s2CooldownUntil;
+    }
+
+    async fetchJson(url, { bucket, headers = {}, retries = 1, signal } = {}) {
+      const cacheKey = `${bucket}:${url}`;
+      if (this.cache.has(cacheKey)) {
+        return this.cache.get(cacheKey);
+      }
+
+      let delay = 2000;
+      let lastError = "Unbekannter Fehler";
+
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        await this.throttle(bucket, this.getBucketGap(bucket), signal);
+
+        const reqHeaders = { ...headers };
+        if (bucket === "s2" && this.apiKey && !this.keyRejected) {
+          reqHeaders["x-api-key"] = this.apiKey;
+        }
+
+        let resp;
+        try {
+          resp = await this.fetchImpl(url, { method: "GET", headers: reqHeaders, signal });
+        } catch (err) {
+          if (err && err.name === "AbortError") throw err;
+          lastError =
+            bucket === "s2"
+              ? "S2 nicht erreichbar / Rate-Limit"
+              : (err && err.message) || "Netzwerkfehler";
+          if (attempt < retries) {
+            await this.sleep(delay, signal);
+            delay *= 2;
+            continue;
+          }
+          break;
+        }
+
+        if (resp.status === 200) {
+          if (bucket === "s2") this.s2Consecutive429 = 0;
+          const data = await resp.json();
+          this.cache.set(cacheKey, data);
+          return data;
+        }
+
+        if (resp.status === 404) {
+          const ct = (resp.headers && resp.headers.get && resp.headers.get("content-type")) || "";
+          if (bucket === "s2" && this.useS2Proxy && url.startsWith("/api/s2/") && !ct.includes("application/json")) {
+            this.useS2Proxy = false;
+            throw new Error("PROXY_UNAVAILABLE");
+          }
+          this.cache.set(cacheKey, null);
+          return null;
+        }
+
+        if ((resp.status === 401 || resp.status === 403) && bucket === "s2" && this.apiKey && !this.keyRejected) {
+          this.keyRejected = true;
+          this.onNotice("Semantic-Scholar-Key wurde abgelehnt – es wird ohne Key weitergeprüft.");
+          continue;
+        }
+
+        if (resp.status === 429) {
+          lastError = "HTTP 429 (Rate-Limit)";
+          if (bucket === "s2") {
+            this.s2Consecutive429 += 1;
+            if (this.s2Consecutive429 >= 2) {
+              this.s2CooldownUntil = Date.now() + CONFIG.S2_COOLDOWN_MS;
+              this.onNotice(
+                "Semantic Scholar meldet derzeit Rate-Limit (HTTP 429) – nutze Crossref-Fallback während der Abkühlphase."
+              );
+              throw new Error(lastError);
+            }
+          }
+          const retryAfter = parseFloat((resp.headers && resp.headers.get && resp.headers.get("Retry-After")) || "");
+          const waitMs = Number.isFinite(retryAfter) ? Math.min(retryAfter * 1000, 6000) : delay;
+          await this.sleep(waitMs, signal);
+          delay *= 2;
+          continue;
+        }
+
+        if (resp.status >= 500 && resp.status < 600) {
+          lastError = `HTTP ${resp.status}`;
+          await this.sleep(delay, signal);
+          delay *= 2;
+          continue;
+        }
+
+        throw new Error(`HTTP ${resp.status}`);
+      }
+
+      throw new Error(lastError);
+    }
+
+    async fetchS2(proxyUrl, directUrl, signal) {
+      if (this.isS2InCooldown()) {
+        throw new Error("S2-Cooldown aktiv (Rate-Limit)");
+      }
+      if (this.useS2Proxy) {
+        try {
+          return await this.fetchJson(proxyUrl, { bucket: "s2", signal });
+        } catch (err) {
+          if (!err || err.message !== "PROXY_UNAVAILABLE") throw err;
+        }
+      }
+      return this.fetchJson(directUrl, { bucket: "s2", signal });
+    }
+
+    async lookupS2ById(s2Id, signal) {
+      const encodedId = encodeURIComponent(s2Id);
+      const encodedFields = encodeURIComponent(CONFIG.S2_FIELDS);
+      const data = await this.fetchS2(
+        `${CONFIG.S2_PROXY_PAPER_URL}?id=${encodedId}&fields=${encodedFields}`,
+        `${CONFIG.S2_PAPER_URL}/${encodedId}?fields=${encodedFields}`,
+        signal
+      );
+      return Evaluator.candidateFromS2(data);
+    }
+
+    async lookupS2ByTitle(entry, signal) {
+      if (!entry.title) return null;
+      const encodedQuery = encodeURIComponent(entry.title.slice(0, 300));
+      const encodedFields = encodeURIComponent(CONFIG.S2_FIELDS);
+      const data = await this.fetchS2(
+        `${CONFIG.S2_PROXY_SEARCH_URL}?query=${encodedQuery}&fields=${encodedFields}&limit=5`,
+        `${CONFIG.S2_SEARCH_URL}?query=${encodedQuery}&fields=${encodedFields}&limit=5`,
+        signal
+      );
+      if (!data || !Array.isArray(data.data)) return null;
+      return Evaluator.bestByTitle(entry, data.data.map((item) => Evaluator.candidateFromS2(item)));
+    }
+
+    async lookupCrossrefByDoi(doi, signal) {
+      const url = `${CONFIG.CROSSREF_URL}/${encodeURIComponent(doi)}`;
+      const data = await this.fetchJson(url, { bucket: "crossref", signal });
+      return data && data.message ? Evaluator.candidateFromCrossref(data.message) : null;
+    }
+
+    async lookupCrossrefByTitle(entry, signal) {
+      if (!entry.title) return null;
+      const params = new URLSearchParams();
+      params.set("query.title", entry.title.slice(0, 300));
+      if (entry.firstAuthor && entry.firstAuthor.length >= 2) {
+        params.set("query.author", entry.firstAuthor.slice(0, 80));
+      }
+      params.set("rows", "10");
+      const url = `${CONFIG.CROSSREF_URL}?${params.toString()}`;
+      const data = await this.fetchJson(url, { bucket: "crossref", signal });
+      const items = data && data.message && Array.isArray(data.message.items) ? data.message.items : [];
+      return Evaluator.bestByTitle(entry, items.map((m) => Evaluator.candidateFromCrossref(m)));
+    }
+
+    async lookupDataCiteByDoi(doi, signal) {
+      const url = `${CONFIG.DATACITE_URL}/${encodeURIComponent(doi)}`;
+      const data = await this.fetchJson(url, { bucket: "datacite", signal });
+      return data ? Evaluator.candidateFromDataCite(data) : null;
+    }
+
+    async lookupOpenAlexByDoi(doi, signal) {
+      const url = `${CONFIG.OPENALEX_URL}/https://doi.org/${encodeURIComponent(doi)}?select=id,title,publication_year,authorships`;
+      const data = await this.fetchJson(url, { bucket: "openalex", signal });
+      return data ? Evaluator.candidateFromOpenAlex(data) : null;
+    }
+
+    async lookupOpenAlexByPmid(pmid, signal) {
+      const url = `${CONFIG.OPENALEX_URL}/pmid:${encodeURIComponent(pmid)}?select=id,title,publication_year,authorships`;
+      const data = await this.fetchJson(url, { bucket: "openalex", signal });
+      return data ? Evaluator.candidateFromOpenAlex(data) : null;
+    }
+
+    async lookupOpenAlexByTitle(entry, signal) {
+      if (!entry.title) return null;
+      const params = new URLSearchParams();
+      params.set("search", entry.title.slice(0, 300));
+      params.set("per-page", "8");
+      params.set("select", "id,title,publication_year,authorships");
+      const url = `${CONFIG.OPENALEX_URL}?${params.toString()}`;
+      const data = await this.fetchJson(url, { bucket: "openalex", signal });
+      const results = data && Array.isArray(data.results) ? data.results : [];
+      return Evaluator.bestByTitle(entry, results.map((w) => Evaluator.candidateFromOpenAlex(w)));
+    }
+  }
+
+  global.LitChecker = Object.assign(global.LitChecker || {}, { ApiClient });
+})(typeof window !== "undefined" ? window : globalThis);

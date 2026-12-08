@@ -1,0 +1,114 @@
+(function (global) {
+  "use strict";
+
+  const { CONFIG, Evaluator } = global.LitChecker;
+
+  const Verifier = {
+    async checkEntry(
+      entry,
+      client,
+      { useCrossrefFallback = true, threshold = CONFIG.DEFAULT_TITLE_THRESHOLD, signal } = {}
+    ) {
+      const attempts = [];
+
+      const trySource = async (label, fn) => {
+        try {
+          const cand = await fn();
+          const verdict = Evaluator.evaluate(entry, cand, label, threshold);
+          attempts.push(verdict);
+          return verdict.ok ? verdict : null;
+        } catch (err) {
+          if (err && err.name === "AbortError") throw err;
+          attempts.push({
+            ok: false,
+            status: "fehler",
+            detail: `${label}: ${(err && err.message) || "Fehler"}`,
+            source: label,
+            foundTitle: "",
+          });
+          return null;
+        }
+      };
+
+      // 1) Primär: Semantic Scholar API (DOI, arXiv, PMCID oder PMID)
+      if (entry.s2Id) {
+        const ok = await trySource("Semantic Scholar", () => client.lookupS2ById(entry.s2Id, signal));
+        if (ok) return ok;
+      }
+
+      // 2) Gegenprüfung / Fallback: Crossref -> DataCite -> OpenAlex (DOI)
+      if (useCrossrefFallback && entry.doi) {
+        const okCr = await trySource("Crossref", () => client.lookupCrossrefByDoi(entry.doi, signal));
+        if (okCr) return okCr;
+
+        const lastAttempt = attempts[attempts.length - 1];
+        if (!lastAttempt || lastAttempt.status === "nicht_gefunden" || lastAttempt.status === "fehler") {
+          const okDc = await trySource("DataCite", () => client.lookupDataCiteByDoi(entry.doi, signal));
+          if (okDc) return okDc;
+
+          const okOa = await trySource("OpenAlex", () => client.lookupOpenAlexByDoi(entry.doi, signal));
+          if (okOa) return okOa;
+        }
+      }
+
+      // 3) Ohne ID: Titelsuche (S2 -> Crossref -> OpenAlex)
+      if (!entry.s2Id && entry.title) {
+        const okS2 = await trySource("S2-Titelsuche", () => client.lookupS2ByTitle(entry, signal));
+        if (okS2) return okS2;
+
+        if (useCrossrefFallback) {
+          const okCr = await trySource("Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal));
+          if (okCr) return okCr;
+
+          const okOa = await trySource("OpenAlex-Titelsuche", () => client.lookupOpenAlexByTitle(entry, signal));
+          if (okOa) return okOa;
+        }
+      }
+
+      // 4) arXiv / PMC / PMID ohne S2-Treffer: DataCite / OpenAlex-Direktabfrage -> Titelsuche
+      if (!entry.doi && entry.arxivId && useCrossrefFallback) {
+        const okDc = await trySource("DataCite", () =>
+          client.lookupDataCiteByDoi(`10.48550/arXiv.${entry.arxivId}`, signal)
+        );
+        if (okDc) return okDc;
+      }
+
+      if (!entry.doi && entry.pmid && useCrossrefFallback) {
+        const okOaPmid = await trySource("OpenAlex (PMID)", () =>
+          client.lookupOpenAlexByPmid(entry.pmid, signal)
+        );
+        if (okOaPmid) return okOaPmid;
+      }
+
+      if (!entry.doi && (entry.arxivId || entry.pmcId || entry.pmid) && useCrossrefFallback && entry.title) {
+        const okCr = await trySource("Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal));
+        if (okCr) return okCr;
+
+        const okOa = await trySource("OpenAlex-Titelsuche", () => client.lookupOpenAlexByTitle(entry, signal));
+        if (okOa) return okOa;
+      }
+
+      const substantive = attempts.find((a) => a.status !== "nicht_gefunden" && a.status !== "fehler");
+      const status = substantive
+        ? substantive.status
+        : attempts.some((a) => a.status === "fehler")
+          ? "fehler"
+          : "nicht_gefunden";
+
+      let detail = attempts.map((a) => a.detail).join(" | ") || "Keine prüfbare ID oder Titel erkannt.";
+      if (entry.url && !entry.doi && !entry.arxivId && status === "nicht_gefunden") {
+        detail = "Web-/Presse-/Behördenquelle ohne DOI (nicht in Fachdatenbanken indexiert) – bitte über den Link manuell prüfen.";
+      }
+
+      return {
+        ok: false,
+        status,
+        detail,
+        source: (substantive && substantive.source) || (attempts[0] && attempts[0].source) || "",
+        foundTitle: (substantive && substantive.foundTitle) || "",
+      };
+    },
+  };
+
+  global.LitChecker = Object.assign(global.LitChecker || {}, { Verifier });
+})(typeof window !== "undefined" ? window : globalThis);

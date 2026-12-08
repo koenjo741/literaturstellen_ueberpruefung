@@ -4,10 +4,17 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 
-const htmlPath = path.resolve(import.meta.dirname, "..", "public", "index.html");
+const publicDir = path.resolve(import.meta.dirname, "..", "public");
+const htmlPath = path.join(publicDir, "index.html");
 const htmlContent = fs.readFileSync(htmlPath, "utf8");
-const scriptMatch = htmlContent.match(/<script id="lit-core">([\s\S]*?)<\/script>/);
-assert.ok(scriptMatch, "Core script block #lit-core must exist in public/index.html");
+
+const CORE_MODULES = [
+  "js/text-utils.js",
+  "js/parser.js",
+  "js/evaluator.js",
+  "js/api-client.js",
+  "js/verifier.js",
+];
 
 const sandbox = {
   console,
@@ -23,7 +30,12 @@ const sandbox = {
   URLSearchParams,
 };
 sandbox.globalThis = sandbox;
-vm.runInNewContext(scriptMatch[1], sandbox);
+const vmContext = vm.createContext(sandbox);
+for (const rel of CORE_MODULES) {
+  const fullPath = path.join(publicDir, rel);
+  const code = fs.readFileSync(fullPath, "utf8");
+  vm.runInContext(code, vmContext, { filename: rel });
+}
 
 const { TextUtils, ReferenceParser, Evaluator, ApiClient, Verifier } = sandbox.LitChecker;
 
@@ -482,9 +494,18 @@ O’Leary \u00A0ST\uFEFF; Committee on Infectious Diseases. \u00A0Recommended ch
   assert.equal(jamaEntries[2].doi, "10.1542/peds.2025-075754");
 });
 
-test("Security: public/index.html contains no hardcoded Semantic Scholar API key", () => {
+test("Security: public/ assets contain no hardcoded Semantic Scholar API key", () => {
   assert.equal(sandbox.LitChecker.CONFIG.DEFAULT_S2_API_KEY, "");
-  assert.ok(!htmlContent.includes("s2k-"), "Published HTML must never embed a hardcoded s2k- API key");
+  const assetFiles = [
+    "index.html",
+    "styles.css",
+    ...CORE_MODULES,
+    "js/app.js",
+  ];
+  for (const rel of assetFiles) {
+    const content = fs.readFileSync(path.join(publicDir, rel), "utf8");
+    assert.ok(!content.includes("s2k-"), `Published asset ${rel} must never embed a hardcoded s2k- API key`);
+  }
 });
 
 test("Netlify Function s2-proxy validates methods and query parameters", async () => {
