@@ -1627,3 +1627,57 @@ test("ReferenceParser & PdfExtractor handle bare space-numbered thesis bibliogra
   assert.equal(entries[3].doi, "10.1016/j.canlet.2024.217406");
   assert.equal(entries[4].url, "https://example.org/file?src=https%3A%2F%2Fexample.eu%2Fdoc.xlsx");
 });
+
+test("url-check extracts ClinicalTrials.gov NCT IDs and API v2 titles, and Verifier checks NCT URLs directly", async () => {
+  const { extractClinicalTrialsId, extractClinicalTrialsTitles } = await import(
+    "../netlify/functions/url-check.mjs"
+  );
+  assert.equal(
+    extractClinicalTrialsId("https://clinicaltrials.gov/study/NCT02296125"),
+    "NCT02296125"
+  );
+  assert.equal(
+    extractClinicalTrialsId("https://www.clinicaltrials.gov/ct2/show/nct02296125?term=flaura"),
+    "NCT02296125"
+  );
+  assert.equal(extractClinicalTrialsId("https://example.org/study/NCT02296125"), null);
+
+  const titles = extractClinicalTrialsTitles({
+    protocolSection: {
+      identificationModule: {
+        briefTitle:
+          "AZD9291 Versus Gefitinib or Erlotinib in Patients With Locally Advanced or Metastatic Non-small Cell Lung Cancer",
+        officialTitle: "A Phase III, Double-blind, Randomised Study...",
+        acronym: "FLAURA",
+      },
+    },
+  });
+  assert.equal(
+    titles[0],
+    "AZD9291 Versus Gefitinib or Erlotinib in Patients With Locally Advanced or Metastatic Non-small Cell Lung Cancer"
+  );
+  assert.ok(titles.includes("A Phase III, Double-blind, Randomised Study..."));
+
+  const [entry] = ReferenceParser.parse(
+    "10. AstraZeneca. AZD9291 Versus Gefitinib or Erlotinib in Patients With Locally Advanced or Metastatic Non-small Cell Lung Cancer. NCT02296125. https://clinicaltrials.gov/study/NCT02296125 (accessed Apr 23, 2025)."
+  );
+  const calledUrls = [];
+  const mockFetch = async (url) => {
+    calledUrls.push(url);
+    if (url.includes("/api/url-check") && url.includes("NCT02296125")) {
+      return {
+        status: 200,
+        ok: true,
+        headers: new Map(),
+        json: async () => ({ ok: true, httpStatus: 200, titles }),
+      };
+    }
+    throw new Error("Should not call academic paper APIs before ClinicalTrials Web-URL check: " + url);
+  };
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: true });
+  client.sleep = async () => {};
+  const v = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(v.ok, true);
+  assert.equal(v.source, "Web-URL");
+  assert.equal(calledUrls.length, 1);
+});

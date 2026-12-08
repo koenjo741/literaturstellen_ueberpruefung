@@ -146,6 +146,26 @@ export function extractPdfMetadataTitle(pdfText) {
   return cleaned.length >= 4 ? [cleaned] : [];
 }
 
+export function extractClinicalTrialsId(rawUrl) {
+  const m = String(rawUrl || "").match(
+    /^https?:\/\/(?:www\.)?clinicaltrials\.gov\/(?:study|ct2\/show)\/(NCT\d{6,10})\b/i
+  );
+  return m ? m[1].toUpperCase() : null;
+}
+
+export function extractClinicalTrialsTitles(payload) {
+  const id = payload && payload.protocolSection && payload.protocolSection.identificationModule;
+  if (!id) return [];
+  const titles = [];
+  const brief = typeof id.briefTitle === "string" ? id.briefTitle.trim() : "";
+  const official = typeof id.officialTitle === "string" ? id.officialTitle.trim() : "";
+  const acronym = typeof id.acronym === "string" ? id.acronym.trim() : "";
+  if (brief) titles.push(brief);
+  if (official && official !== brief) titles.push(official);
+  if (acronym && brief) titles.push(`${acronym}: ${brief}`);
+  return Array.from(new Set(titles));
+}
+
 async function readLimitedText(resp, maxBytes) {
   if (!resp.body || typeof resp.body.getReader !== "function") {
     return (await resp.text()).slice(0, maxBytes);
@@ -185,6 +205,37 @@ export default async function handler(req) {
 
   let currentUrl = initialParsed.toString();
   let resp = null;
+
+  // ClinicalTrials.gov ist eine SPA (HTML enthält keinen Studientitel) -> offizielle REST API v2 nutzen
+  const nctId = extractClinicalTrialsId(currentUrl);
+  if (nctId) {
+    try {
+      const ctResp = await fetch(
+        `https://clinicaltrials.gov/api/v2/studies/${encodeURIComponent(nctId)}`,
+        {
+          method: "GET",
+          headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        }
+      );
+      if (ctResp.ok) {
+        const payload = await ctResp.json();
+        const titles = extractClinicalTrialsTitles(payload);
+        return jsonResponse(
+          { ok: true, httpStatus: 200, contentType: "application/json", titles, finalUrl: currentUrl },
+          200
+        );
+      }
+      if (ctResp.status === 404) {
+        return jsonResponse(
+          { ok: false, httpStatus: 404, contentType: "application/json", titles: [], finalUrl: currentUrl },
+          200
+        );
+      }
+    } catch {
+      // Fallback auf regulären HTTP-Abruf
+    }
+  }
 
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {

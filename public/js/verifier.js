@@ -136,6 +136,17 @@
         }
       }
 
+      // 2b) ClinicalTrials.gov-Studienlinks direkt über Web-URL/API-v2 prüfen (spart 5 unnötige Paper-Suchen)
+      const isClinicalTrialsUrl =
+        !entry.doi &&
+        !entry.arxivId &&
+        Boolean(entry.url) &&
+        /^https?:\/\/(?:www\.)?clinicaltrials\.gov\/(?:study|ct2\/show)\/NCT\d{6,10}\b/i.test(entry.url);
+      if (isClinicalTrialsUrl && useCrossrefFallback && typeof client.lookupWebUrl === "function") {
+        const okCt = await trySource("Web-URL", () => client.lookupWebUrl(entry.url, signal));
+        if (okCt) return okCt;
+      }
+
       // 3) Ohne ID: Titelsuche (S2 -> Crossref -> OpenAlex -> PubMed)
       if (!entry.s2Id && entry.title) {
         const steps = [["S2-Titelsuche", () => client.lookupS2ByTitle(entry, signal)]];
@@ -185,7 +196,7 @@
       }
 
       // 5) Reine Web-/Behördenquelle ohne DOI/arXiv: serverseitiger Web-URL-Check (HTTP 200 + Titelabgleich)
-      if (!entry.doi && !entry.arxivId && entry.url && useCrossrefFallback && typeof client.lookupWebUrl === "function") {
+      if (!isClinicalTrialsUrl && !entry.doi && !entry.arxivId && entry.url && useCrossrefFallback && typeof client.lookupWebUrl === "function") {
         const okWeb = await trySource("Web-URL", () => client.lookupWebUrl(entry.url, signal));
         if (okWeb) return okWeb;
       }
