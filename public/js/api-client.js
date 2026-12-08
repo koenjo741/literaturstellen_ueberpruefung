@@ -13,7 +13,7 @@
           ? useS2Proxy
           : typeof global.location !== "undefined" && /^https?:$/i.test(global.location.protocol);
       this.keyRejected = false;
-      this.lastRequestAt = { s2: 0, crossref: 0, datacite: 0, openalex: 0, pubmed: 0 };
+      this.lastRequestAt = { s2: 0, crossref: 0, datacite: 0, openalex: 0, pubmed: 0, web: 0 };
       this.s2Consecutive429 = 0;
       this.s2CooldownUntil = 0;
       this.cache = new Map();
@@ -28,6 +28,7 @@
       if (bucket === "datacite") return CONFIG.DATACITE_GAP_MS;
       if (bucket === "openalex") return CONFIG.OPENALEX_GAP_MS;
       if (bucket === "pubmed") return CONFIG.PUBMED_GAP_MS;
+      if (bucket === "web") return CONFIG.WEB_URL_GAP_MS;
       return CONFIG.CROSSREF_GAP_MS;
     }
 
@@ -312,6 +313,23 @@
 
       const candidates = await this.fetchPubMedSummaries(ids, signal);
       return Evaluator.bestByTitle(entry, candidates);
+    }
+
+    async lookupWebUrl(url, signal) {
+      if (!url || !/^https?:\/\//i.test(url) || !this.useS2Proxy) return null;
+      const proxyUrl = `${CONFIG.URL_CHECK_PROXY_URL}?url=${encodeURIComponent(url)}`;
+      const data = await this.fetchJson(proxyUrl, { bucket: "web", retries: 0, signal });
+      if (!data) return null;
+      if (!data.ok) {
+        if (data.httpStatus >= 400) {
+          throw new Error(`HTTP ${data.httpStatus} (Link nicht erreichbar / veraltet)`);
+        }
+        if (data.error) {
+          throw new Error(data.error);
+        }
+        return null;
+      }
+      return Evaluator.candidateFromWebUrl(data);
     }
   }
 

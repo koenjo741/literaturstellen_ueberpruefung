@@ -14,6 +14,7 @@
     PUBMED_ESEARCH_URL: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
     PUBMED_ESUMMARY_URL: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
     PUBMED_TOOL: "literaturstellen_pruefer",
+    URL_CHECK_PROXY_URL: "/api/url-check",
     DEFAULT_TITLE_THRESHOLD: 0.85,
     YEAR_TOLERANCE: 1,
     S2_GAP_WITH_KEY_MS: 1500,
@@ -23,6 +24,7 @@
     DATACITE_GAP_MS: 250,
     OPENALEX_GAP_MS: 200,
     PUBMED_GAP_MS: 360,
+    WEB_URL_GAP_MS: 300,
   });
 
   const CHAR_TRANSLIT = Object.freeze({

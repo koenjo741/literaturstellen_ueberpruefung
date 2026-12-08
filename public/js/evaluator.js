@@ -83,6 +83,21 @@
       return { source: "PubMed", titles: [title], years, authors };
     },
 
+    candidateFromWebUrl(payload) {
+      if (!payload || !payload.ok || !Array.isArray(payload.titles) || payload.titles.length === 0) {
+        return null;
+      }
+      const titles = payload.titles.map((t) => TextUtils.cleanMarkup(t)).filter(Boolean);
+      if (titles.length === 0) return null;
+      return {
+        source: "Web-URL",
+        titles,
+        years: new Set(),
+        authors: [],
+        requireTitleMatch: true,
+      };
+    },
+
     bestByTitle(entry, candidates, threshold = CONFIG.DEFAULT_TITLE_THRESHOLD) {
       const usable = (candidates || []).filter((c) => c && c.titles && c.titles.length > 0);
       if (usable.length === 0 || !entry.title) return null;
@@ -145,6 +160,9 @@
           problems.push(`Titel weicht ab (Ähnlichkeit ${Math.round(sim * 100)}%)`);
           status = "titel_abweichend";
         }
+      } else if (candidate.requireTitleMatch && !rawStartsWithTitle && !entry.title) {
+        problems.push("Kein prüfbarer Titel in der Literaturstelle erkannt");
+        status = "titel_abweichend";
       }
 
       if (entry.year && candidate.years && candidate.years.size > 0) {

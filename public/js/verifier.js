@@ -102,6 +102,12 @@
         if (okPm) return okPm;
       }
 
+      // 5) Reine Web-/Behördenquelle ohne DOI/arXiv: serverseitiger Web-URL-Check (HTTP 200 + Titelabgleich)
+      if (!entry.doi && !entry.arxivId && entry.url && useCrossrefFallback && typeof client.lookupWebUrl === "function") {
+        const okWeb = await trySource("Web-URL", () => client.lookupWebUrl(entry.url, signal));
+        if (okWeb) return okWeb;
+      }
+
       const substantive = attempts.find((a) => a.status !== "nicht_gefunden" && a.status !== "fehler");
       const status = substantive
         ? substantive.status
@@ -109,8 +115,11 @@
           ? "fehler"
           : "nicht_gefunden";
 
+      const webAttempt = attempts.find((a) => a.source === "Web-URL");
       let detail = attempts.map((a) => a.detail).join(" | ") || "Keine prüfbare ID oder Titel erkannt.";
-      if (entry.url && !entry.doi && !entry.arxivId && status === "nicht_gefunden") {
+      if (entry.url && !entry.doi && !entry.arxivId && webAttempt && webAttempt.status === "fehler") {
+        detail = webAttempt.detail;
+      } else if (entry.url && !entry.doi && !entry.arxivId && status === "nicht_gefunden") {
         detail = "Web-/Presse-/Behördenquelle ohne DOI (nicht in Fachdatenbanken indexiert) – bitte über den Link manuell prüfen.";
       }
 

@@ -1044,3 +1044,102 @@ test("PdfExtractor recognizes '14. Literature Cited' headings and ReferenceParse
   assert.equal(entries[1].pmid, "15041303");
   assert.equal(entries[1].s2Id, "PMID:15041303");
 });
+
+test("Netlify Function url-check enforces SSRF protection and extracts HTML titles", async () => {
+  const { default: handler, config, isPublicHttpUrl, extractHtmlTitles } = await import(
+    "../netlify/functions/url-check.mjs"
+  );
+  assert.equal(config.path, "/api/url-check");
+
+  // SSRF blocks
+  assert.equal(isPublicHttpUrl("http://localhost:8080/secret"), null);
+  assert.equal(isPublicHttpUrl("http://127.0.0.1/admin"), null);
+  assert.equal(isPublicHttpUrl("http://169.254.169.254/latest/meta-data/"), null);
+  assert.equal(isPublicHttpUrl("http://192.168.1.10/"), null);
+  assert.equal(isPublicHttpUrl("http://[::1]/"), null);
+  assert.equal(isPublicHttpUrl("file:///etc/passwd"), null);
+  assert.ok(isPublicHttpUrl("https://www.fda.gov/drugs/example"));
+
+  // HTTP validation
+  const postResp = await handler(new Request("https://example.netlify.app/api/url-check", { method: "POST" }));
+  assert.equal(postResp.status, 405);
+  const badUrlResp = await handler(
+    new Request("https://example.netlify.app/api/url-check?url=http://127.0.0.1/secret")
+  );
+  assert.equal(badUrlResp.status, 400);
+
+  // HTML title extraction (including stripping "| FDA" suffix)
+  const titles = extractHtmlTitles(
+    `<html><head><title>FDA approves ruxolitinib for acute graft-versus-host disease | FDA</title></head><body><h1>FDA approves ruxolitinib for acute graft-versus-host disease</h1></body></html>`
+  );
+  assert.ok(titles.includes("FDA approves ruxolitinib for acute graft-versus-host disease"));
+});
+
+test("Verifier verifies live Web-URL sources by page title and flags HTTP 404 or mismatched titles", async () => {
+  const [entry] = ReferenceParser.parse(
+    "5. FDA approves ruxolitinib for acute graft-versus-host disease. FDA Fri, 2019 Dec 20. Available from: URL: https://www.fda.gov/drugs/fda-approves-ruxolitinib-acute-graft-versus-host-disease."
+  );
+
+  const makeMockFetch = (urlCheckPayload) => async (url) => {
+    if (url.includes("/api/s2/") || url.includes("api.semanticscholar.org")) {
+      return { status: 429, headers: new Map(), json: async () => ({}) };
+    }
+    if (url.includes("api.crossref.org")) {
+      return { status: 200, headers: new Map(), json: async () => ({ message: { items: [] } }) };
+    }
+    if (url.includes("api.openalex.org")) {
+      return { status: 200, headers: new Map(), json: async () => ({ results: [] }) };
+    }
+    if (url.includes("eutils.ncbi.nlm.nih.gov")) {
+      return { status: 200, headers: new Map(), json: async () => ({ esearchresult: { idlist: [] } }) };
+    }
+    if (url.includes("/api/url-check")) {
+      return {
+        status: 200,
+        headers: new Map([["content-type", "application/json"]]),
+        json: async () => urlCheckPayload,
+      };
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+
+  // Case 1: Live 200 OK + matching title -> OK (Web-URL)
+  const clientOk = new ApiClient({
+    apiKey: "",
+    fetchImpl: makeMockFetch({
+      ok: true,
+      httpStatus: 200,
+      titles: ["FDA approves ruxolitinib for acute graft-versus-host disease"],
+    }),
+    useS2Proxy: true,
+  });
+  clientOk.sleep = async () => {};
+  clientOk.s2CooldownUntil = Date.now() + 600000;
+  const vOk = await Verifier.checkEntry(entry, clientOk, { useCrossrefFallback: true });
+  assert.equal(vOk.ok, true);
+  assert.equal(vOk.source, "Web-URL");
+
+  // Case 2: HTTP 404 (link rot) -> WARN with clear 404 message
+  const client404 = new ApiClient({
+    apiKey: "",
+    fetchImpl: makeMockFetch({ ok: false, httpStatus: 404, titles: [] }),
+    useS2Proxy: true,
+  });
+  client404.sleep = async () => {};
+  client404.s2CooldownUntil = Date.now() + 600000;
+  const v404 = await Verifier.checkEntry(entry, client404, { useCrossrefFallback: true });
+  assert.equal(v404.ok, false);
+  assert.ok(v404.detail.includes("HTTP 404"));
+
+  // Case 3: Live 200 OK but unrelated page title -> WARN (titel_abweichend)
+  const clientMismatch = new ApiClient({
+    apiKey: "",
+    fetchImpl: makeMockFetch({ ok: true, httpStatus: 200, titles: ["Completely Unrelated Homepage"] }),
+    useS2Proxy: true,
+  });
+  clientMismatch.sleep = async () => {};
+  clientMismatch.s2CooldownUntil = Date.now() + 600000;
+  const vMismatch = await Verifier.checkEntry(entry, clientMismatch, { useCrossrefFallback: true });
+  assert.equal(vMismatch.ok, false);
+  assert.equal(vMismatch.status, "titel_abweichend");
+});
