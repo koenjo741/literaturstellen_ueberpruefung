@@ -38,6 +38,7 @@
     plainOutput: document.getElementById("plainOutput"),
     detailsList: document.getElementById("detailsList"),
     filterTabs: Array.from(document.querySelectorAll(".filter-tab")),
+    kpiFilterCards: Array.from(document.querySelectorAll(".kpi-filter")),
   };
 
   const state = {
@@ -466,12 +467,28 @@
     URL.revokeObjectURL(url);
   });
 
+  function setFilter(nextFilter) {
+    state.filter = nextFilter || "all";
+    dom.filterTabs.forEach((t) => t.classList.toggle("active", t.dataset.filter === state.filter));
+    dom.kpiFilterCards.forEach((c) => {
+      const isActive = c.dataset.filter === state.filter;
+      c.classList.toggle("active", isActive);
+      c.setAttribute("aria-pressed", String(isActive));
+    });
+    renderDetails(getSortedResults());
+  }
+
   dom.filterTabs.forEach((tab) => {
-    tab.addEventListener("click", () => {
-      dom.filterTabs.forEach((t) => t.classList.remove("active"));
-      tab.classList.add("active");
-      state.filter = tab.dataset.filter;
-      renderDetails(getSortedResults());
+    tab.addEventListener("click", () => setFilter(tab.dataset.filter));
+  });
+
+  dom.kpiFilterCards.forEach((card) => {
+    card.addEventListener("click", () => setFilter(card.dataset.filter));
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        setFilter(card.dataset.filter);
+      }
     });
   });
 

@@ -453,6 +453,39 @@ button:disabled {
   box-shadow: var(--shadow);
 }
 
+.kpi-filter {
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+.kpi-filter:hover,
+.kpi-filter:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.kpi-filter.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow);
+}
+
+.kpi-ok.kpi-filter.active {
+  border-color: var(--ok);
+  box-shadow: 0 0 0 2px var(--ok-bg), var(--shadow);
+}
+
+.kpi-incomplete.kpi-filter.active {
+  border-color: #FFD700;
+  box-shadow: 0 0 0 2px var(--incomplete-bg), var(--shadow);
+}
+
+.kpi-warn.kpi-filter.active {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 2px var(--warn-bg), var(--shadow);
+}
+
 .kpi-label {
   font-size: 0.78rem;
   text-transform: uppercase;

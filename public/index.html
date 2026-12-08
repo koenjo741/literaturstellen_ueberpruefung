@@ -27,7 +27,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.20.2</span>
+        <span class="badge-version">v1.20.3</span>
       </div>
     </header>
 
@@ -76,19 +76,19 @@
     </section>
 
     <section class="kpi-grid" aria-label="Zusammenfassung">
-      <div class="kpi">
+      <div class="kpi kpi-filter active" data-filter="all" role="button" tabindex="0" aria-pressed="true">
         <div class="kpi-label">Geprüft</div>
         <div id="kpiTotal" class="kpi-value">0</div>
       </div>
-      <div class="kpi kpi-ok">
+      <div class="kpi kpi-ok kpi-filter" data-filter="ok" role="button" tabindex="0" aria-pressed="false">
         <div class="kpi-label">OK</div>
         <div id="kpiOk" class="kpi-value">0</div>
       </div>
-      <div class="kpi kpi-incomplete">
+      <div class="kpi kpi-incomplete kpi-filter" data-filter="incomplete" role="button" tabindex="0" aria-pressed="false">
         <div class="kpi-label">Unvollständig</div>
         <div id="kpiIncomplete" class="kpi-value">0</div>
       </div>
-      <div class="kpi kpi-warn">
+      <div class="kpi kpi-warn kpi-filter" data-filter="warn" role="button" tabindex="0" aria-pressed="false">
         <div class="kpi-label">Manuell nachprüfen!</div>
         <div id="kpiWarn" class="kpi-value">0</div>
       </div>
