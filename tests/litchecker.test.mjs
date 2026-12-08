@@ -890,3 +890,16 @@ N Engl J Med 2004;350:2572–81. https://doi.org/10.1056/NEJMoa032534`;
   assert.equal(entries[1].doi, "10.1056/NEJMoa032534");
   assert.equal(entries[1].year, 2004);
 });
+
+test("ReferenceParser skips post-'et al.' study group names (e.g. 'ATG-Fresenius Trial Group.') before the title", () => {
+  const sample = `6. Finke J, Bethge WA, Schmoor C, Ottinger HD, Stelljes M, Zander AR, et al. ATGFresenius Trial Group. Standard graft-versus-host disease prophylaxis with or without anti-T-cell globulin in haematopoietic cell transplantation from matched unrelated donors: a randomised, open-label, multicentre phase 3 trial. Lancet Oncol. 2009;10:855–64.
+7. Salmela K, Wramner L, et al. A report of the European Anti-ICAM-1 Renal Transplant Study Group. Transplantation 1999; 67: 729-36.`;
+
+  const entries = ReferenceParser.parse(sample);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].firstAuthor, "Finke");
+  assert.equal(entries[0].year, 2009);
+  assert.ok(entries[0].title.startsWith("Standard graft-versus-host disease prophylaxis"));
+  // #7: Study Group is part of the actual title, followed directly by journal+year -> must NOT be stripped
+  assert.equal(entries[1].title, "A report of the European Anti-ICAM-1 Renal Transplant Study Group");
+});

@@ -86,6 +86,7 @@
     IEEE_AUTHOR_TOKEN_RE: /^(?:(?:[A-ZÄÖÜ]\.(?:\s*-?\s*[A-ZÄÖÜ]\.)*)\s+(?:(?:van|von|de|del|der|den|da|di|y|al-)\s+)*[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+|(?:[A-Z]\.(?:[\s-]*[A-Z]\.)*)\s+et\s+al\.|et\s+al\.)$/,
     IEEE_VENUE_START_RE: /^(?:in:|(?:19|20)\d{2}\b|\((?:19|20)\d{2}\)|IEEE\b|ACM\b|Proc\.|Proceedings\b|J\.|Nat\.|Nature\b|Science\b|Sci\.|Lancet\b|Front\.|Appl\.|Inf\.|Future\b|Procedia\b|PeerJ\b|Int\.|Comput\.|arXiv\b|Vol\.|pp\.)/i,
     TITLE_ABBREV_DOT_RE: /\b(?:vs|e\.g|i\.e|st|dr|prof|mr|mrs|ms|no|fig|ca|bzw|co|inc|ltd|corp)\.$/i,
+    POST_ET_AL_GROUP_RE: /^(?:(?:on\s+behalf\s+of|for)\s+(?:the\s+)?)?[^.?!:]{2,78}?\b(?:Trial\s+Group|Study\s+Group|Working\s+Group|Collaborative\s+Group|Research\s+Group|Writing\s+Group|Steering\s+Committee|Investigators|Collaborators|Consortium|Network|Task\s+Force|Working\s+Party|Panel|Committee|Group)\.\s+(?=[A-ZÄÖÜ0-9"„“])/i,
     CONSORTIUM_COLON_RE: /^([^.]{5,95}?\b(?:Collaborators|Consortium|Group|Committee|Organization|Organisation|Commission|Association|Society|Institute|Network|Investigators|Initiative|Panel|Board|Task\s+Force))\s*:\s+/i,
     COMPOUND_HYPHEN_PREFIXES,
     PAGE_HEADER_RE: new RegExp(`(?:${PAGE_HEADER_PATTERNS.join("|")})`, "i"),
@@ -193,10 +194,22 @@
       if (apaMatch && apaMatch.index < rest.length * 0.7) {
         tail = rest.slice(apaMatch.index + apaMatch[0].length);
       } else {
-        const etAlMatch = rest.match(/\b(?:et\s+al\.|u\.\s*a\.)\s+/i);
+        const etAlMatch = rest.match(/\b(?:et\s+al\.|u\.\s*a\.)[;,]?\s+/i);
         const consortiumColonMatch = !etAlMatch ? rest.match(this.CONSORTIUM_COLON_RE) : null;
         if (etAlMatch) {
           tail = rest.slice(etAlMatch.index + etAlMatch[0].length);
+          const groupMatch = tail.match(this.POST_ET_AL_GROUP_RE);
+          if (groupMatch) {
+            const afterGroup = tail.slice(groupMatch[0].length);
+            const nextEnd = this.findTitleEnd(afterGroup);
+            const nextSentence = nextEnd > 0 ? afterGroup.slice(0, nextEnd) : afterGroup;
+            if (
+              nextSentence.trim().split(/\s+/).length >= 4 &&
+              !/\b(?:19|20)\d{2}\s*[;,:]/i.test(nextSentence)
+            ) {
+              tail = afterGroup;
+            }
+          }
         } else if (consortiumColonMatch) {
           tail = rest.slice(consortiumColonMatch[0].length);
         } else {
