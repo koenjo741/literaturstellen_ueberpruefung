@@ -98,6 +98,27 @@
             trySource
           );
           if (okDoi) return okDoi;
+
+          // 2b) Falls DOI überall 404 liefert (z. B. Tippfehler/PDF-Umbruch), über Titelsuche absichern
+          const hadSubstantiveMismatch = attempts.some(
+            (a) => a.status !== "nicht_gefunden" && a.status !== "fehler"
+          );
+          if (!hadSubstantiveMismatch && entry.title) {
+            const okByTitle = await tryChain(buildTitleFallbackSteps(entry, client, signal), trySource);
+            if (okByTitle) {
+              const reasons = okByTitle.incompleteReason
+                ? [`DOI '${entry.doi}' nicht auflösbar`, okByTitle.incompleteReason]
+                : [`DOI '${entry.doi}' nicht auflösbar`];
+              const incompleteReason = reasons.join(", ");
+              return {
+                ...okByTitle,
+                incomplete: true,
+                incompleteReason,
+                status: "unvollstaendig",
+                detail: `${okByTitle.source}: OK, aber ${incompleteReason} -> ${okByTitle.detail}`,
+              };
+            }
+          }
         }
       }
 

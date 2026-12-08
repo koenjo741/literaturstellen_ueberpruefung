@@ -134,6 +134,7 @@
         .replace(/(https?:\/\/(?:dx\.)?doi\.org\/)\s+(10\.\d{4,9}\/)/gi, "$1$2")
         .replace(/(\b10\.\d{4,9}\/)\s+([a-z0-9][^\s,;)]*)/gi, "$1$2")
         .replace(/(\b10\.\d{4,9}\/[A-Za-z0-9.\-]+)\s+(\(\d{2}\)[0-9A-Za-z][0-9A-Za-z\-]+)/g, "$1$2")
+        .replace(/(\b10\.\d{4,9}\/\S*\d)\s+(?!(?:19|20)\d{2}\b)(\d{1,6})(?=[.,;:\s]|$)/g, "$1$2")
         .replace(/(?:\s*\[(?:DOI|PMC free article|PubMed|Google Scholar|CAS|Crossref|Free article)\])+\s*$/gi, "")
         .replace(
           /\s*(?:Abstract(?:\s*\/\s*FREE\s*Full\s*Text)?|FREE\s*Full\s*Text|OpenUrl|Article|PubMed|Google\s*Scholar|Crossref|Web\s*of\s*Science|Scopus(?:\s*\(\d+\))?)(?:,\s*opens in a new tab)?(?:[\s,;|]*(?:Abstract(?:\s*\/\s*FREE\s*Full\s*Text)?|FREE\s*Full\s*Text|OpenUrl|Article|PubMed|Google\s*Scholar|Crossref|Web\s*of\s*Science|Scopus(?:\s*\(\d+\))?)(?:,\s*opens in a new tab)?)*$/gi,
@@ -153,6 +154,19 @@
       if (!s) return true;
       if (/^(?:preprint|available|verfügbar)\s+(?:at|unter)$/i.test(s)) return true;
       if (/^(?:proc\.|proceedings\b)/i.test(s)) return true;
+      if (hasId && s.length <= 85) {
+        // Vancouver-Kurzzitat ohne Titel mit DOI: "Journal. 2022;12(1):21699" oder "bioRxiv. 2025;2025–01"
+        const vancouverShort = s.match(
+          /^([A-Za-zÀ-ÿ0-9.&'\-\s]{2,55}?)\.?\s+(?:19|20)\d{2}\s*;\s*[A-Za-z0-9()\-–:.\s]{1,35}$/
+        );
+        if (vancouverShort) {
+          const journalPart = vancouverShort[1].trim();
+          const hasTitleSentenceBeforeJournal = journalPart.split(/\.\s+/).length >= 2 && journalPart.length > 30;
+          if (!hasTitleSentenceBeforeJournal && journalPart.split(/\s+/).length <= 7) {
+            return true;
+          }
+        }
+      }
       if (hasId && s.length <= 45) {
         const words = s.split(/\s+/);
         const looksLikeJournalAbbrev =
@@ -375,6 +389,14 @@
       if (/(?:https?:\/\/\S+\.|10\.\d{4,9}\/\S+\.)$/.test(prevText) && /^[a-z0-9_]/i.test(nextLine)) {
         return prevText + nextLine;
       }
+      // Springer/Wiley/MDPI brechen DOIs oft ohne Bindestrich mitten im Wort oder in der Zahl um
+      if (
+        /(?:https?:\/\/(?:dx\.)?doi\.org\/10\.\d{4,9}\/\S*[^\s.]|\b10\.\d{4,9}\/\S*[^\s.])$/i.test(prevText) &&
+        /^[A-Za-z0-9._\-/]+\.?$/.test(nextLine) &&
+        !/^(?:19|20)\d{2}\.?$/.test(nextLine)
+      ) {
+        return prevText + nextLine;
+      }
 
       const hyphenEnd = prevText.match(/([A-Za-zÄÖÜäöüß]+)\s*-$/);
       if (hyphenEnd && /^[A-Za-zÄÖÜäöüß]/.test(nextLine)) {
@@ -422,6 +444,7 @@
         .replace(/[\uFEFF\u200B\u200C\u200D\u00AD]/g, "")
         .replace(/\u00A0/g, " ")
         .replace(/[\u2010\u2011]/g, "-")
+        .replace(/<\/?(?:scp|italic|bold|sub|sup|ar\s*ticle-title\b[^>]*)>/gi, "")
         .replace(/\r\n/g, "\n")
         .replace(/\r/g, "\n");
     },

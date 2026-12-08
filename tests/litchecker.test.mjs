@@ -1389,3 +1389,60 @@ test("Verifier falls back to OpenAlex (Kurzzitat) for conference supplement abst
   assert.equal(verdict.ok, true);
   assert.equal(verdict.source, "OpenAlex (Kurzzitat)");
 });
+
+test("ReferenceParser repairs space/newline-split Springer DOIs (numeric & word splits), strips XML tags, and Verifier falls back to title search when a DOI is broken", async () => {
+  const springerSample = `13. Wang L, Yan Y. A review of pH-responsive organic–inorganic hybrid nanoparticles for RNAi-based therapeutics. Macromol Biosci. 2021;21(9):2100183. https://doi.org/10.1002/mabi.20210 0183.
+14. Shin Y, Husni P, Kang K, et al. Recent advances in pH- or/and photo-responsive nanovehicles. Pharmaceutics. 2021;13(5):725. https://doi.org/10.3390/pharmaceut
+ics13050725.
+15. Ofridam F, Tarhini M, et al. <scp>pH</scp> -sensitive polymers: classification and some fine potential applications. Polym Adv Technol. 2021;32(4):1455–84. https://doi.org/10.1002/pat.5230.
+26. Irshad S, Siddiqui B, Rehman A, Farooq RK, Ahmed N. Int J Polym Mater Polym Biomater. 2022;71(6):403–413. https://doi.org/10.1080/00914037.2020.1848829
+40. D'Aiuto N, Hochmann J, Millán M, et al. Sci Rep. 2022;12(1):21699. https://doi.org/10.1038/s41598-022-26205-y
+90. Liu J, Ai X, Cabral H, et al. Tumor hypoxia-activated combinatorial nanomedicine. Biomaterials. 2021;273:120847. https://doi.org/10.1016/j.bioma
+terials.2021.120847.`;
+
+  const parsed = ReferenceParser.parse(springerSample);
+  assert.equal(parsed.length, 6);
+  assert.equal(parsed[0].doi, "10.1002/mabi.202100183");
+  assert.equal(parsed[1].doi, "10.3390/pharmaceutics13050725");
+  assert.ok(parsed[2].title.startsWith("pH"));
+  assert.ok(!parsed[2].title.includes("<scp>"));
+  assert.equal(parsed[3].isShortCitation, true);
+  assert.equal(parsed[3].title, null);
+  assert.equal(parsed[3].doi, "10.1080/00914037.2020.1848829");
+  assert.equal(parsed[4].isShortCitation, true);
+  assert.equal(parsed[4].title, null);
+  assert.equal(parsed[4].doi, "10.1038/s41598-022-26205-y");
+  assert.equal(parsed[5].doi, "10.1016/j.biomaterials.2021.120847");
+
+  // Also test broken/typo DOI falling back to title search -> OK, incomplete (gold)
+  const [broken] = ReferenceParser.parse(
+    "14. Wang L, Yan Y. A review of pH-responsive organic–inorganic hybrid nanoparticles for RNAi-based therapeutics. Macromol Biosci. 2021;21(9):2100183. https://doi.org/10.1002/mabi.TYPO999."
+  );
+  const mockFetch = async (url) => {
+    if (url.includes("api.crossref.org/works?")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          message: {
+            items: [
+              {
+                title: ["A review of pH-responsive organic–inorganic hybrid nanoparticles for RNAi-based therapeutics"],
+                issued: { "date-parts": [[2021]] },
+                author: [{ family: "Wang", given: "L" }, { family: "Yan", given: "Y" }],
+              },
+            ],
+          },
+        }),
+      };
+    }
+    return { status: 404, headers: new Map(), json: async () => ({}) };
+  };
+
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async () => {};
+  const v = await Verifier.checkEntry(broken, client, { useCrossrefFallback: true });
+  assert.equal(v.ok, true);
+  assert.equal(v.incomplete, true);
+  assert.ok(v.incompleteReason.includes("nicht auflösbar"));
+});
