@@ -585,7 +585,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.13.5</span>
+        <span class="badge-version">v1.13.6</span>
       </div>
     </header>
 
@@ -848,7 +848,7 @@
           "covid", "sars", "t", "b", "x", "y", "c", "d", "e", "f", "g", "h", "k", "m", "n", "p", "r",
           "s", "v", "w", "z", "hb", "pd", "il", "cd", "tp", "flt", "idh", "npm", "glp",
         ]),
-        PAGE_HEADER_RE: /(?:\b\d{1,3}\s*\/\s*\d{1,3}\s*$|^(?:(?:Page|Seite)\s+)?\d{1,4}(?:\s*(?:of|von|\/)\s*\d{1,4})?$|^(?:Chapter|Kapitel)\s+\d+(?:\s*[|·–—-]\s*.{1,60})?$|^(?:\d+(?:\.\d+)*\.?\s+)?(?:Selected\s+)?(?:References|Literaturverzeichnis|Literatur|Bibliography|Quellenverzeichnis|Works Cited)$|^References marked with \*|^These references are in PubMed\.|^original article$|^K\s+.+(?:\.\s*\.\s*\.|…)$|^.+(?:\.\s*\.\s*\.|…)\s+K$|^\d{1,2}\.\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:19|20)\d{2}\b|^Downloaded from\s+\S+|^The New England Journal of Medicine is produced by\b|^n engl j med\s+\d+|^(?:©\s*)?(?:19|20)\d{2}\s+The Author\(s\)\.|^license\s+CC\s+BY|^https?:\/\/econtent\.hogrefe\.com\/doi\/pdf\/|^Zeitschrift für Psychologie\s*\(\d{4}\)|^\d{1,3}\s+[A-Z]\.\s+\S+\s+et al\.,|^[A-Z]\.\s+\S+\s+et al\.(?:,.+\s+\d{1,3})?$|^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+\s+et\s+al\.?$|^.{3,50}\s+\d{1,4}\s+\((?:19|20)\d{2}\)\s+\d{4,}$)/i,
+        PAGE_HEADER_RE: /(?:\b\d{1,3}\s*\/\s*\d{1,3}\s*$|^(?:(?:Page|Seite)\s+)?\d{1,4}(?:\s*(?:of|von|\/)\s*\d{1,4})?$|^(?:Chapter|Kapitel)\s+\d+(?:\s*[|·–—-]\s*.{1,60})?$|^(?:\d+(?:\.\d+)*\.?\s+)?(?:Selected\s+)?(?:References|Literaturverzeichnis|Literatur|Bibliography|Quellenverzeichnis|Works Cited)$|^References marked with \*|^These references are in PubMed\.|^original article$|^K\s+.+(?:\.\s*\.\s*\.|…)$|^.+(?:\.\s*\.\s*\.|…)\s+K$|^\d{1,2}\.\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:19|20)\d{2}\b|^Downloaded from\s+\S+|^The New England Journal of Medicine is produced by\b|^n engl j med\s+\d+;\d+\s+nejm\.org\b|^(?:©\s*)?(?:19|20)\d{2}\s+The Author\(s\)\.|^license\s+CC\s+BY|^https?:\/\/econtent\.hogrefe\.com\/doi\/pdf\/|^Zeitschrift für Psychologie\s*\(\d{4}\)|^\d{1,3}\s+[A-Z]\.\s+\S+\s+et al\.,|^[A-Z]\.\s+\S+\s+et al\.(?:,.+\s+\d{1,3})?$|^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+\s+et\s+al\.?$|^.{3,50}\s+\d{1,4}\s+\((?:19|20)\d{2}\)\s+\d{4,}$)/i,
         STOP_SECTION_RE: /^(?:Fig\.?\s*\d+\s*[|.:]|Figure\s+\d+\s*[|.:]|CREDIT:|Copyright\s*©|Publisher[’']s Note\b|journal\s+archive\s+at\s+nejm\.org|nature medicine$|Year in review$|History$|Acknowledgments?$|Conflict of Interest$|Open Data$|ORCID$|(?:\d+(?:\.\d+)*\.?\s+)?(?:Appendix|Anhang|List of Figures|List of Tables|Abbildungsverzeichnis|Tabellenverzeichnis|Glossary|Glossar|Curriculum Vitae|Lebenslauf|Eidesstattliche Erklärung|Statutory Declaration)\b)/i,
 
         cleanDoi(rawDoi) {
@@ -896,6 +896,8 @@
             .replace(/(https?:\/\/(?:dx\.)?doi\.org\/)\s+(10\.\d{4,9}\/)/gi, "$1$2")
             // Repariert umbrochene DOI-Suffixe nach dem Schrägstrich, z. B. "10.1145/ 3772318.3791081"
             .replace(/(\b10\.\d{4,9}\/)\s+([a-z0-9][^\s,;)]*)/gi, "$1$2")
+            // Repariert umbrochene Elsevier/Lancet-PII-DOIs vor 2-stelliger Jahresklammer, z. B. "10.1016/S0140-6736 (87)91672-2"
+            .replace(/(\b10\.\d{4,9}\/[A-Za-z0-9.\-]+)\s+(\(\d{2}\)[0-9A-Za-z][0-9A-Za-z\-]+)/g, "$1$2")
             // Entfernt PMC-Klammer-Badges am Zeilenende ("[DOI] [PMC free article] [PubMed] [Google Scholar]")
             .replace(/(?:\s*\[(?:DOI|PMC free article|PubMed|Google Scholar|CAS|Crossref|Free article)\])+\s*$/gi, "")
             // Entfernt angeklebte JAMA/BMJ/Web-Portal-Links am Zeilenende
@@ -1161,6 +1163,10 @@
           if (/https?:\/\/\S+-$|10\.\d{4,9}\/\S+-$/.test(prevText)) {
             return prevText + nextLine;
           }
+          // Umbrochene Elsevier/Lancet-PII-DOI vor 2-stelliger Jahresklammer ("10.1016/S0140-6736\n(87)91672-2")
+          if (/10\.\d{4,9}\/[A-Za-z0-9.\-]+$/.test(prevText) && /^\(\d{2}\)[0-9A-Za-z][0-9A-Za-z\-]+/.test(nextLine)) {
+            return prevText + nextLine;
+          }
           // Umbrochene URL/DOI nach einem Punkt (z. B. "https://doi.\norg/10..." oder "journal.pone.\n0225028")
           if (/(?:https?:\/\/\S+\.|10\.\d{4,9}\/\S+\.)$/.test(prevText) && /^[a-z0-9_]/i.test(nextLine)) {
             return prevText + nextLine;
@@ -1242,7 +1248,7 @@
               const line = rawLine.trim();
               if (!line) continue;
               if (this.PAGE_HEADER_RE.test(line) || this.PORTAL_LINE_RE.test(line)) {
-                if (/^n engl j med\s+\d+/i.test(line)) {
+                if (/^n engl j med\s+\d+;\d+\s+nejm\.org\b/i.test(line)) {
                   skipNextRunningTitle = true;
                 }
                 continue;

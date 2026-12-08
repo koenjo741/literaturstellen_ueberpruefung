@@ -856,3 +856,16 @@ test("ReferenceParser normalizes Unicode hyphens (U+2010/U+2011) in words and wr
   assert.equal(entries[0].year, 2007);
   assert.equal(entries[0].title, "Neurobiology of long-term obesity");
 });
+
+test("ReferenceParser repairs wrapped Elsevier PII DOIs (10.1016/S0140-6736\\n(87)91672-2) and preserves N Engl J Med continuation lines", () => {
+  const sample = `2. Scott DL, Symmons DP. Long-term outcome of treating rheumatoid arthritis: results after 20 years. Lancet 1987;1:1108–11. https://doi.org/10.1016/S0140-6736
+(87)91672-2
+6. Edwards JC, Szczepanski L, et al. Efficacy of B-cell-targeted therapy with rituximab in patients with rheumatoid arthritis.
+N Engl J Med 2004;350:2572–81. https://doi.org/10.1056/NEJMoa032534`;
+
+  const entries = ReferenceParser.parse(sample);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].doi, "10.1016/S0140-6736(87)91672-2");
+  assert.equal(entries[1].doi, "10.1056/NEJMoa032534");
+  assert.equal(entries[1].year, 2004);
+});
