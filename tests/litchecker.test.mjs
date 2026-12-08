@@ -1509,3 +1509,37 @@ test("Evaluator & Verifier flag retracted papers (Crossref [Retracted] & OpenAle
   assert.equal(vOa.retracted, true);
   assert.equal(vOa.status, "retracted");
 });
+
+test("Verifier falls back to DataCite-Titelsuche for arXiv/NeurIPS papers when S2 and OpenAlex hit 429", async () => {
+  const [entry] = ReferenceParser.parse(
+    "3. Vaswani A, Shazeer N, Parmar N, Uszkoreit J, Jones L, Gomez AN et al. Attention Is All You Need. In: Luxburg U von, Guyon I, Bengio S, Hrsg. Advances in Neural Information Processing Systems 30. Long Beach, CA: Curran Associates, Inc.; 2017. S. 5998–6008."
+  );
+
+  const mockFetch = async (url) => {
+    if (url.includes("api.datacite.org/dois?")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          data: [
+            {
+              id: "10.48550/arxiv.1706.03762",
+              attributes: {
+                titles: [{ title: "Attention Is All You Need" }],
+                publicationYear: 2017,
+                creators: [{ name: "Vaswani, Ashish" }],
+              },
+            },
+          ],
+        }),
+      };
+    }
+    return { status: 429, headers: new Map(), json: async () => ({}) };
+  };
+
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async () => {};
+  const v = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(v.ok, true);
+  assert.equal(v.source, "DataCite-Titelsuche");
+});

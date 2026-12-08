@@ -246,6 +246,25 @@
       return data ? Evaluator.candidateFromDataCite(data) : null;
     }
 
+    async lookupDataCiteByTitle(entry, signal) {
+      if (!entry.title) return null;
+      const cleanTitle = entry.title.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 220);
+      if (!cleanTitle) return null;
+      const parts = [`titles.title:"${cleanTitle}"`];
+      if (entry.firstAuthor && entry.firstAuthor.length >= 2) {
+        const cleanAuthor = entry.firstAuthor.replace(/["\\:()]/g, "").trim().slice(0, 60);
+        if (cleanAuthor) parts.push(`creators.name:${cleanAuthor}`);
+      }
+      const params = new URLSearchParams({
+        query: parts.join(" AND "),
+        "page[size]": "5",
+      });
+      const url = `${CONFIG.DATACITE_URL}?${params.toString()}`;
+      const data = await this.fetchJson(url, { bucket: "datacite", signal });
+      const items = data && Array.isArray(data.data) ? data.data : [];
+      return Evaluator.bestByTitle(entry, items.map((item) => Evaluator.candidateFromDataCite({ data: item })));
+    }
+
     async lookupOpenAlexByDoi(doi, signal) {
       const url = `${CONFIG.OPENALEX_URL}/https://doi.org/${encodeURIComponent(doi)}?select=id,title,publication_year,authorships,is_retracted`;
       const data = await this.fetchJson(url, { bucket: "openalex", signal });

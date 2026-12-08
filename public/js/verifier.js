@@ -12,11 +12,15 @@
   }
 
   function buildTitleFallbackSteps(entry, client, signal) {
-    return [
-      ["Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal)],
+    const steps = [["Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal)]];
+    if (typeof client.lookupDataCiteByTitle === "function") {
+      steps.push(["DataCite-Titelsuche", () => client.lookupDataCiteByTitle(entry, signal)]);
+    }
+    steps.push(
       ["OpenAlex-Titelsuche", () => client.lookupOpenAlexByTitle(entry, signal)],
-      ["PubMed-Titelsuche", () => client.lookupPubMedByTitle(entry, signal)],
-    ];
+      ["PubMed-Titelsuche", () => client.lookupPubMedByTitle(entry, signal)]
+    );
+    return steps;
   }
 
   function summarizeFailure(entry, attempts) {
