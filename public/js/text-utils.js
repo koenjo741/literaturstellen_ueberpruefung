@@ -137,9 +137,11 @@
       return String(num).padStart(3, "0");
     },
 
-    formatVerdictLine(num, ok) {
+    formatVerdictLine(num, ok, incompleteReason = "") {
       const prefix = this.formatRefNumber(num);
-      return ok ? `${prefix} --- OK` : `${prefix} --- Manuell nachprüfen!`;
+      if (!ok) return `${prefix} --- Manuell nachprüfen!`;
+      if (incompleteReason) return `${prefix} --- OK, aber Zitat unvollständig: ${incompleteReason}`;
+      return `${prefix} --- OK`;
     },
   };
 

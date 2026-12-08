@@ -9,13 +9,15 @@
     "3.\tVaswani A, Shazeer N, Parmar N, Uszkoreit J, Jones L, Gomez AN et al. Attention Is All You Need. In: Luxburg U von, Guyon I, Bengio S, Hrsg. Advances in Neural Information Processing Systems 30. Long Beach, CA: Curran Associates, Inc.; 2017. S. 5998–6008.",
     "4.\tMüller K, Beispiel T. Erfundene Studie über Quanten-Homöopathie in der Allgemeinmedizin. J Fake Med 2024; 99(1):1–10. doi: 10.1038/nature21056.",
     "5.\tMustermann M, Fantasie F. Vollständig halluzinierte Publikation ohne reale Existenz. Imaginary Journal 2025; 12(4):100–112. doi: 10.9999/nicht.existent.2025.",
-  ].join("\n");
+  ].join("\n\n");
 
   const dom = {
     themeToggle: document.getElementById("themeToggle"),
     pdfDropzone: document.getElementById("pdfDropzone"),
     pdfFileInput: document.getElementById("pdfFileInput"),
     inputRefs: document.getElementById("inputRefs"),
+    refsLiveView: document.getElementById("refsLiveView"),
+    btnEditRefs: document.getElementById("btnEditRefs"),
     btnVerify: document.getElementById("btnVerify"),
     btnCancel: document.getElementById("btnCancel"),
     btnSample: document.getElementById("btnSample"),
@@ -30,6 +32,7 @@
     apiNotice: document.getElementById("apiNotice"),
     kpiTotal: document.getElementById("kpiTotal"),
     kpiOk: document.getElementById("kpiOk"),
+    kpiIncomplete: document.getElementById("kpiIncomplete"),
     kpiWarn: document.getElementById("kpiWarn"),
     kpiDuration: document.getElementById("kpiDuration"),
     plainOutput: document.getElementById("plainOutput"),
@@ -42,7 +45,52 @@
     filter: "all",
     abortController: null,
     running: false,
+    liveEntryNodes: new Map(),
   };
+
+  function showEditorMode() {
+    dom.refsLiveView.hidden = true;
+    dom.btnEditRefs.hidden = true;
+    dom.inputRefs.hidden = false;
+  }
+
+  function renderLiveRefsView(entries) {
+    dom.refsLiveView.textContent = "";
+    state.liveEntryNodes.clear();
+    const frag = document.createDocumentFragment();
+    for (const entry of entries) {
+      const box = document.createElement("div");
+      box.className = "ref-live-entry state-pending";
+      box.dataset.refNum = String(entry.num);
+      box.textContent = `${entry.num}. ${entry.raw}`;
+      state.liveEntryNodes.set(entry.num, box);
+      frag.appendChild(box);
+    }
+    dom.refsLiveView.appendChild(frag);
+    dom.inputRefs.hidden = true;
+    dom.refsLiveView.hidden = false;
+    dom.btnEditRefs.hidden = false;
+  }
+
+  function updateLiveRefEntry(entry, verdict) {
+    const box = state.liveEntryNodes.get(entry.num);
+    if (!box) return;
+    const stateClass = !verdict.ok
+      ? "state-warn"
+      : verdict.incomplete
+        ? "state-incomplete"
+        : "state-ok";
+    box.className = `ref-live-entry ${stateClass}`;
+    if (verdict.ok && verdict.incomplete && verdict.incompleteReason) {
+      let note = box.querySelector(".ref-live-note");
+      if (!note) {
+        note = document.createElement("span");
+        note.className = "ref-live-note";
+        box.appendChild(note);
+      }
+      note.textContent = `Hinweis: Zitat unvollständig – ${verdict.incompleteReason}`;
+    }
+  }
 
   function createExternalLink(href, label) {
     const a = document.createElement("a");
@@ -88,7 +136,8 @@
   function renderDetails(sortedResults) {
     dom.detailsList.textContent = "";
     const filtered = sortedResults.filter((r) => {
-      if (state.filter === "ok") return r.verdict.ok;
+      if (state.filter === "ok") return r.verdict.ok && !r.verdict.incomplete;
+      if (state.filter === "incomplete") return r.verdict.ok && Boolean(r.verdict.incomplete);
       if (state.filter === "warn") return !r.verdict.ok;
       return true;
     });
@@ -106,8 +155,9 @@
 
     const frag = document.createDocumentFragment();
     for (const { entry, verdict } of filtered) {
+      const isIncomplete = verdict.ok && Boolean(verdict.incomplete);
       const item = document.createElement("div");
-      item.className = `detail-item ${verdict.ok ? "status-ok" : "status-warn"}`;
+      item.className = `detail-item ${!verdict.ok ? "status-warn" : isIncomplete ? "status-incomplete" : "status-ok"}`;
 
       const top = document.createElement("div");
       top.className = "detail-top";
@@ -118,8 +168,12 @@
       top.appendChild(numSpan);
 
       const statusPill = document.createElement("span");
-      statusPill.className = `pill ${verdict.ok ? "pill-ok" : "pill-warn"}`;
-      statusPill.textContent = verdict.ok ? "OK" : "Manuell nachprüfen!";
+      statusPill.className = `pill ${!verdict.ok ? "pill-warn" : isIncomplete ? "pill-incomplete" : "pill-ok"}`;
+      statusPill.textContent = !verdict.ok
+        ? "Manuell nachprüfen!"
+        : isIncomplete
+          ? `OK, aber unvollständig (${verdict.incompleteReason})`
+          : "OK";
       top.appendChild(statusPill);
 
       if (verdict.source) {
@@ -161,11 +215,13 @@
 
   function renderOutputs(elapsedSec = null) {
     const sorted = [...state.results].sort((a, b) => a.entry.num - b.entry.num);
-    const okCount = sorted.filter((r) => r.verdict.ok).length;
-    const warnCount = sorted.length - okCount;
+    const okCount = sorted.filter((r) => r.verdict.ok && !r.verdict.incomplete).length;
+    const incompleteCount = sorted.filter((r) => r.verdict.ok && Boolean(r.verdict.incomplete)).length;
+    const warnCount = sorted.length - okCount - incompleteCount;
 
     dom.kpiTotal.textContent = String(sorted.length);
     dom.kpiOk.textContent = String(okCount);
+    dom.kpiIncomplete.textContent = String(incompleteCount);
     dom.kpiWarn.textContent = String(warnCount);
     if (elapsedSec !== null) {
       dom.kpiDuration.textContent = `${elapsedSec.toFixed(1)} s`;
@@ -180,8 +236,16 @@
       const frag = document.createDocumentFragment();
       sorted.forEach((r, idx) => {
         const span = document.createElement("span");
-        span.className = r.verdict.ok ? "out-ok" : "out-warn";
-        span.textContent = TextUtils.formatVerdictLine(r.entry.num, r.verdict.ok);
+        span.className = !r.verdict.ok
+          ? "out-warn"
+          : r.verdict.incomplete
+            ? "out-incomplete"
+            : "out-ok";
+        span.textContent = TextUtils.formatVerdictLine(
+          r.entry.num,
+          r.verdict.ok,
+          r.verdict.incomplete ? r.verdict.incompleteReason : ""
+        );
         frag.appendChild(span);
         if (idx < sorted.length - 1) {
           frag.appendChild(document.createTextNode("\n"));
@@ -211,9 +275,11 @@
     dom.btnCancel.disabled = false;
     dom.btnSample.disabled = true;
     dom.btnClear.disabled = true;
+    dom.btnEditRefs.disabled = true;
     dom.progressWrap.classList.add("active");
     showNotice("");
     dom.kpiDuration.textContent = "läuft…";
+    renderLiveRefsView(entries);
     renderOutputs();
 
     const threshold = CONFIG.DEFAULT_TITLE_THRESHOLD;
@@ -238,6 +304,7 @@
         signal,
         onResult: ({ entry, verdict, completed, total }) => {
           state.results.push({ entry, verdict });
+          updateLiveRefEntry(entry, verdict);
           setProgress(
             completed,
             total,
@@ -262,6 +329,7 @@
       dom.btnCancel.disabled = true;
       dom.btnSample.disabled = false;
       dom.btnClear.disabled = false;
+      dom.btnEditRefs.disabled = false;
       if (!aborted) {
         renderOutputs((performance.now() - startedAt) / 1000);
       }
@@ -285,6 +353,7 @@
         onProgress: (done, total, label) => setProgress(done, total, label),
       });
       dom.inputRefs.value = text;
+      showEditorMode();
       updateParsedCount();
       dom.progressWrap.classList.remove("active");
       const scopeHint = usedSectionSlice ? "Literaturverzeichnis automatisch erkannt" : "gesamter PDF-Text übernommen";
@@ -333,6 +402,7 @@
 
   attachDropHandlers(dom.pdfDropzone);
   attachDropHandlers(dom.inputRefs);
+  attachDropHandlers(dom.refsLiveView);
 
   dom.inputRefs.addEventListener("input", updateParsedCount);
   dom.btnVerify.addEventListener("click", runVerification);
@@ -341,8 +411,16 @@
     if (state.abortController) state.abortController.abort();
   });
 
+  dom.btnEditRefs.addEventListener("click", () => {
+    if (!state.running) {
+      showEditorMode();
+      dom.inputRefs.focus();
+    }
+  });
+
   dom.btnSample.addEventListener("click", () => {
     dom.inputRefs.value = SAMPLE_REFERENCES;
+    showEditorMode();
     updateParsedCount();
     showNotice("");
   });
@@ -350,6 +428,7 @@
   dom.btnClear.addEventListener("click", () => {
     dom.inputRefs.value = "";
     state.results = [];
+    showEditorMode();
     updateParsedCount();
     dom.progressWrap.classList.remove("active");
     dom.kpiDuration.textContent = "–";

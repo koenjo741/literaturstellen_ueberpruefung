@@ -27,7 +27,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.18.0</span>
+        <span class="badge-version">v1.19.0</span>
       </div>
     </header>
 
@@ -41,12 +41,16 @@
         <input id="pdfFileInput" type="file" accept=".pdf,application/pdf" hidden />
       </div>
 
-      <label class="field-label" for="inputRefs">Literaturverzeichnis einfügen (Paste oder PDF-Import)</label>
+      <div class="field-header-row">
+        <label class="field-label" for="inputRefs">Literaturverzeichnis einfügen (Paste oder PDF-Import)</label>
+        <button id="btnEditRefs" class="btn-secondary btn-sm" type="button" hidden>Text bearbeiten</button>
+      </div>
       <textarea
         id="inputRefs"
         placeholder="Beliebiges Literaturverzeichnis hier einfügen (nummeriert z. B. '1. Autor...' oder '[1] ...' oder unnummeriert im APA-/Harvard-Stil)..."
         spellcheck="false"
       ></textarea>
+      <div id="refsLiveView" class="refs-live-view" hidden aria-live="polite"></div>
 
       <div class="toolbar">
         <div class="btn-group">
@@ -80,6 +84,10 @@
         <div class="kpi-label">OK</div>
         <div id="kpiOk" class="kpi-value">0</div>
       </div>
+      <div class="kpi kpi-incomplete">
+        <div class="kpi-label">Unvollständig</div>
+        <div id="kpiIncomplete" class="kpi-value">0</div>
+      </div>
       <div class="kpi kpi-warn">
         <div class="kpi-label">Manuell nachprüfen!</div>
         <div id="kpiWarn" class="kpi-value">0</div>
@@ -108,6 +116,7 @@
           <div class="filter-tabs" role="tablist">
             <button class="filter-tab active" data-filter="all" type="button">Alle</button>
             <button class="filter-tab" data-filter="warn" type="button">Manuell nachprüfen!</button>
+            <button class="filter-tab" data-filter="incomplete" type="button">Unvollständig</button>
             <button class="filter-tab" data-filter="ok" type="button">OK</button>
           </div>
         </div>

@@ -191,6 +191,8 @@
       if (problems.length > 0) {
         return {
           ok: false,
+          incomplete: false,
+          incompleteReason: "",
           status,
           detail: `${sourceLabel}: ${problems.join("; ")} -> gefunden: ${foundDesc}`,
           source: sourceLabel,
@@ -198,8 +200,28 @@
         };
       }
 
+      const missingFields = [];
+      if (!entry.year && yearsSorted.length > 0 && sourceLabel !== "Web-URL") {
+        missingFields.push("Publikationsjahr fehlt");
+      }
+
+      if (missingFields.length > 0) {
+        const incompleteReason = missingFields.join(", ");
+        return {
+          ok: true,
+          incomplete: true,
+          incompleteReason,
+          status: "unvollstaendig",
+          detail: `${sourceLabel}: OK, aber Zitat unvollständig (${incompleteReason}) -> gefunden: ${foundDesc}`,
+          source: sourceLabel,
+          foundTitle,
+        };
+      }
+
       return {
         ok: true,
+        incomplete: false,
+        incompleteReason: "",
         status: "ok",
         detail: `${sourceLabel}${entry.isShortCitation ? " (Kurzzitat)" : ""}: passt -> ${foundDesc}`,
         source: sourceLabel,

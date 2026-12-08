@@ -1251,7 +1251,7 @@ https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5461268/pdf/fimmu-08-00496.pdf`;
     "Graft-versus-Leukemia Effect Following Hematopoietic Stem Cell Transplantation for Leukemia"
   );
 
-  // When the API returns the real publication year 2017, evaluation must pass (OK)
+  // When the API returns the real publication year 2017, evaluation passes as OK but flags missing publication year
   const verdict = Evaluator.evaluate(
     entry,
     {
@@ -1264,4 +1264,11 @@ https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5461268/pdf/fimmu-08-00496.pdf`;
     0.85
   );
   assert.equal(verdict.ok, true);
+  assert.equal(verdict.incomplete, true);
+  assert.equal(verdict.incompleteReason, "Publikationsjahr fehlt");
+  assert.equal(verdict.status, "unvollstaendig");
+  assert.equal(
+    TextUtils.formatVerdictLine(entry.num, verdict.ok, verdict.incompleteReason),
+    "001 --- OK, aber Zitat unvollständig: Publikationsjahr fehlt"
+  );
 });
