@@ -70,7 +70,7 @@
           const cand = await fn();
           const verdict = Evaluator.evaluate(entry, cand, label, threshold);
           attempts.push(verdict);
-          return verdict.ok ? verdict : null;
+          return verdict.ok || verdict.retracted ? verdict : null;
         } catch (err) {
           if (err && err.name === "AbortError") throw err;
           attempts.push({

@@ -9,6 +9,7 @@
     "3.\tVaswani A, Shazeer N, Parmar N, Uszkoreit J, Jones L, Gomez AN et al. Attention Is All You Need. In: Luxburg U von, Guyon I, Bengio S, Hrsg. Advances in Neural Information Processing Systems 30. Long Beach, CA: Curran Associates, Inc.; 2017. S. 5998–6008.",
     "4.\tMüller K, Beispiel T. Erfundene Studie über Quanten-Homöopathie in der Allgemeinmedizin. J Fake Med 2024; 99(1):1–10. doi: 10.1038/nature21056.",
     "5.\tMustermann M, Fantasie F. Vollständig halluzinierte Publikation ohne reale Existenz. Imaginary Journal 2025; 12(4):100–112. doi: 10.9999/nicht.existent.2025.",
+    "6.\tZhao Y, Wei G. Using an improved PSO-SVM model to recognize and classify the image signals. Complexity 2021; 2021(1):8328532. doi: 10.1155/2021/8328532.",
   ].join("\n\n");
 
   const dom = {
@@ -33,6 +34,7 @@
     kpiTotal: document.getElementById("kpiTotal"),
     kpiOk: document.getElementById("kpiOk"),
     kpiIncomplete: document.getElementById("kpiIncomplete"),
+    kpiRetracted: document.getElementById("kpiRetracted"),
     kpiWarn: document.getElementById("kpiWarn"),
     kpiDuration: document.getElementById("kpiDuration"),
     plainOutput: document.getElementById("plainOutput"),
@@ -74,6 +76,7 @@
   }
 
   function getVerdictKind(verdict) {
+    if (verdict.retracted) return "retracted";
     if (!verdict.ok) return "warn";
     return verdict.incomplete ? "incomplete" : "ok";
   }
@@ -87,14 +90,20 @@
     if (!box) return;
     const kind = getVerdictKind(verdict);
     box.className = `ref-live-entry state-${kind}`;
-    if (kind === "incomplete" && verdict.incompleteReason) {
+    const noteText =
+      kind === "retracted"
+        ? "Achtung: Article retracted! (Artikel wurde zurückgezogen)"
+        : kind === "incomplete" && verdict.incompleteReason
+          ? `Hinweis: Zitat unvollständig – ${verdict.incompleteReason}`
+          : "";
+    if (noteText) {
       let note = box.querySelector(".ref-live-note");
       if (!note) {
         note = document.createElement("span");
         note.className = "ref-live-note";
         box.appendChild(note);
       }
-      note.textContent = `Hinweis: Zitat unvollständig – ${verdict.incompleteReason}`;
+      note.textContent = noteText;
     }
   }
 
@@ -155,11 +164,13 @@
     const statusPill = document.createElement("span");
     statusPill.className = `pill pill-${kind}`;
     statusPill.textContent =
-      kind === "warn"
-        ? "Manuell nachprüfen!"
-        : kind === "incomplete"
-          ? `OK, aber unvollständig (${verdict.incompleteReason})`
-          : "OK";
+      kind === "retracted"
+        ? "Article retracted!"
+        : kind === "warn"
+          ? "Manuell nachprüfen!"
+          : kind === "incomplete"
+            ? `OK, aber unvollständig (${verdict.incompleteReason})`
+            : "OK";
     top.appendChild(statusPill);
 
     if (verdict.source) {
@@ -223,7 +234,7 @@
 
   function renderOutputs(elapsedSec = null) {
     const sorted = getSortedResults();
-    const counts = { ok: 0, incomplete: 0, warn: 0 };
+    const counts = { ok: 0, incomplete: 0, retracted: 0, warn: 0 };
     for (const r of sorted) {
       counts[getVerdictKind(r.verdict)]++;
     }
@@ -231,6 +242,7 @@
     dom.kpiTotal.textContent = String(sorted.length);
     dom.kpiOk.textContent = String(counts.ok);
     dom.kpiIncomplete.textContent = String(counts.incomplete);
+    dom.kpiRetracted.textContent = String(counts.retracted);
     dom.kpiWarn.textContent = String(counts.warn);
     if (elapsedSec !== null) {
       dom.kpiDuration.textContent = `${elapsedSec.toFixed(1)} s`;
@@ -250,7 +262,8 @@
         span.textContent = TextUtils.formatVerdictLine(
           r.entry.num,
           r.verdict.ok,
-          kind === "incomplete" ? r.verdict.incompleteReason : ""
+          kind === "incomplete" ? r.verdict.incompleteReason : "",
+          kind === "retracted"
         );
         frag.appendChild(span);
         if (idx < sorted.length - 1) {

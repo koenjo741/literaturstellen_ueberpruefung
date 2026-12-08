@@ -20,6 +20,10 @@
   --incomplete-bg: rgba(255, 215, 0, 0.14);
   --incomplete-border: rgba(255, 215, 0, 0.45);
   --incomplete-card-bg: rgba(255, 215, 0, 0.08);
+  --retracted: #E12AFB;
+  --retracted-bg: rgba(225, 42, 251, 0.14);
+  --retracted-border: rgba(225, 42, 251, 0.48);
+  --retracted-card-bg: rgba(225, 42, 251, 0.08);
   --warn: #ff5c5c;
   --warn-bg: rgba(239, 68, 68, 0.16);
   --warn-border: rgba(248, 113, 113, 0.42);
@@ -58,6 +62,10 @@
   --incomplete-bg: #fef9c3;
   --incomplete-border: #eab308;
   --incomplete-card-bg: #fefce8;
+  --retracted: #a21caf;
+  --retracted-bg: #fae8ff;
+  --retracted-border: #e12afb;
+  --retracted-card-bg: #fdf4ff;
   --warn: #b91c1c;
   --warn-bg: #fee2e2;
   --warn-border: #fca5a5;
@@ -306,6 +314,12 @@ textarea#inputRefs:focus {
   background: var(--incomplete-bg);
 }
 
+.ref-live-entry.state-retracted {
+  color: var(--retracted);
+  border-left-color: #E12AFB;
+  background: var(--retracted-bg);
+}
+
 .ref-live-entry.state-warn {
   color: var(--warn);
   border-left-color: var(--warn);
@@ -440,7 +454,7 @@ button:disabled {
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
   gap: 12px;
   margin-bottom: 18px;
 }
@@ -481,6 +495,11 @@ button:disabled {
   box-shadow: 0 0 0 2px var(--incomplete-bg), var(--shadow);
 }
 
+.kpi-retracted.kpi-filter.active {
+  border-color: #E12AFB;
+  box-shadow: 0 0 0 2px var(--retracted-bg), var(--shadow);
+}
+
 .kpi-warn.kpi-filter.active {
   border-color: var(--warn);
   box-shadow: 0 0 0 2px var(--warn-bg), var(--shadow);
@@ -506,6 +525,10 @@ button:disabled {
 
 .kpi-incomplete .kpi-value {
   color: var(--incomplete);
+}
+
+.kpi-retracted .kpi-value {
+  color: var(--retracted);
 }
 
 .kpi-warn .kpi-value {
@@ -555,6 +578,11 @@ pre#plainOutput .out-ok {
 
 pre#plainOutput .out-incomplete {
   color: #FFD700;
+  font-weight: 600;
+}
+
+pre#plainOutput .out-retracted {
+  color: #E12AFB;
   font-weight: 600;
 }
 
@@ -609,6 +637,11 @@ pre#plainOutput .out-warn {
   background: var(--incomplete-card-bg);
 }
 
+.detail-item.status-retracted {
+  border-left: 4px solid #E12AFB;
+  background: var(--retracted-card-bg);
+}
+
 .detail-item.status-warn {
   border-left: 4px solid var(--warn);
   background: var(--warn-card-bg);
@@ -646,6 +679,12 @@ pre#plainOutput .out-warn {
   background: var(--incomplete-bg);
   color: var(--incomplete);
   border-color: var(--incomplete-border);
+}
+
+.pill-retracted {
+  background: var(--retracted-bg);
+  color: var(--retracted);
+  border-color: var(--retracted-border);
 }
 
 .pill-warn {

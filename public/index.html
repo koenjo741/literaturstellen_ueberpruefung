@@ -27,7 +27,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.20.5</span>
+        <span class="badge-version">v1.21.0</span>
       </div>
     </header>
 
@@ -88,6 +88,10 @@
         <div class="kpi-label">Unvollständig</div>
         <div id="kpiIncomplete" class="kpi-value">0</div>
       </div>
+      <div class="kpi kpi-retracted kpi-filter" data-filter="retracted" role="button" tabindex="0" aria-pressed="false">
+        <div class="kpi-label">Retracted</div>
+        <div id="kpiRetracted" class="kpi-value">0</div>
+      </div>
       <div class="kpi kpi-warn kpi-filter" data-filter="warn" role="button" tabindex="0" aria-pressed="false">
         <div class="kpi-label">Manuell nachprüfen!</div>
         <div id="kpiWarn" class="kpi-value">0</div>
@@ -116,6 +120,7 @@
           <div class="filter-tabs" role="tablist">
             <button class="filter-tab active" data-filter="all" type="button">Alle</button>
             <button class="filter-tab" data-filter="warn" type="button">Manuell nachprüfen!</button>
+            <button class="filter-tab" data-filter="retracted" type="button">Retracted</button>
             <button class="filter-tab" data-filter="incomplete" type="button">Unvollständig</button>
             <button class="filter-tab" data-filter="ok" type="button">OK</button>
           </div>

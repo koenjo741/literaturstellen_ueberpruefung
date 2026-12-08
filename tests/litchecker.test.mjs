@@ -1479,3 +1479,33 @@ test("Verifier surfaces clear guidance message for unindexed book chapters witho
   assert.equal(verdict.status, "nicht_gefunden");
   assert.ok(verdict.detail.includes("Buchkapitel/Sammelband ohne DOI"));
 });
+
+test("Evaluator & Verifier flag retracted papers (Crossref [Retracted] & OpenAlex is_retracted) as 'Article retracted!'", async () => {
+  const [entry] = ReferenceParser.parse(
+    "6. Zhao Y, Wei G. Using an improved PSO-SVM model to recognize and classify the image signals. Complexity 2021; 2021(1):8328532. doi: 10.1155/2021/8328532."
+  );
+
+  // Case 1: Crossref returns [Retracted] prefix in title
+  const crCand = Evaluator.candidateFromCrossref({
+    title: ["[Retracted] Using an Improved PSO-SVM Model to Recognize and Classify the Image Signals"],
+    issued: { "date-parts": [[2021, 1]] },
+    author: [{ family: "Zhao", given: "Ying" }, { family: "Wei", given: "Guocheng" }],
+  });
+  const vCr = Evaluator.evaluate(entry, crCand, "Crossref", 0.85);
+  assert.equal(vCr.ok, false);
+  assert.equal(vCr.retracted, true);
+  assert.equal(vCr.status, "retracted");
+  assert.equal(TextUtils.formatVerdictLine(6, vCr.ok, "", vCr.retracted), "006 --- Article retracted!");
+
+  // Case 2: OpenAlex returns is_retracted: true even without [Retracted] in title
+  const oaCand = Evaluator.candidateFromOpenAlex({
+    title: "Using an Improved PSO-SVM Model to Recognize and Classify the Image Signals",
+    publication_year: 2021,
+    is_retracted: true,
+    authorships: [{ author: { display_name: "Ying Zhao" } }],
+  });
+  const vOa = Evaluator.evaluate(entry, oaCand, "OpenAlex", 0.85);
+  assert.equal(vOa.ok, false);
+  assert.equal(vOa.retracted, true);
+  assert.equal(vOa.status, "retracted");
+});

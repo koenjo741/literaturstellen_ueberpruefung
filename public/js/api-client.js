@@ -247,13 +247,13 @@
     }
 
     async lookupOpenAlexByDoi(doi, signal) {
-      const url = `${CONFIG.OPENALEX_URL}/https://doi.org/${encodeURIComponent(doi)}?select=id,title,publication_year,authorships`;
+      const url = `${CONFIG.OPENALEX_URL}/https://doi.org/${encodeURIComponent(doi)}?select=id,title,publication_year,authorships,is_retracted`;
       const data = await this.fetchJson(url, { bucket: "openalex", signal });
       return data ? Evaluator.candidateFromOpenAlex(data) : null;
     }
 
     async lookupOpenAlexByPmid(pmid, signal) {
-      const url = `${CONFIG.OPENALEX_URL}/pmid:${encodeURIComponent(pmid)}?select=id,title,publication_year,authorships`;
+      const url = `${CONFIG.OPENALEX_URL}/pmid:${encodeURIComponent(pmid)}?select=id,title,publication_year,authorships,is_retracted`;
       const data = await this.fetchJson(url, { bucket: "openalex", signal });
       return data ? Evaluator.candidateFromOpenAlex(data) : null;
     }
@@ -263,7 +263,7 @@
       const params = new URLSearchParams();
       params.set("search", entry.title.slice(0, 300));
       params.set("per-page", "8");
-      params.set("select", "id,title,publication_year,authorships");
+      params.set("select", "id,title,publication_year,authorships,is_retracted");
       const url = `${CONFIG.OPENALEX_URL}?${params.toString()}`;
       const data = await this.fetchJson(url, { bucket: "openalex", signal });
       const results = data && Array.isArray(data.results) ? data.results : [];
@@ -278,7 +278,7 @@
       const params = new URLSearchParams({
         filter: `biblio.volume:${vol},biblio.first_page:${page},publication_year:${entry.year}`,
         "per-page": "5",
-        select: "id,title,publication_year,authorships",
+        select: "id,title,publication_year,authorships,is_retracted",
       });
       const url = `${CONFIG.OPENALEX_URL}?${params.toString()}`;
       const data = await this.fetchJson(url, { bucket: "openalex", signal });

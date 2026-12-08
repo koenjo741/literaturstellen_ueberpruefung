@@ -3,13 +3,25 @@
 
   const { CONFIG, TextUtils } = global.LitChecker;
 
+  const RETRACTED_TITLE_RE = /^(?:\[?\s*retracted\b|retraction\s*(?:note|notice|of)\b)/i;
+  const RETRACTED_PREFIX_RE = /^(?:\[?\s*retracted\s*\]?\s*:?\s*)/i;
+
+  function hasRetractedTitle(titles) {
+    return Array.isArray(titles) && titles.some((t) => RETRACTED_TITLE_RE.test(String(t || "").trim()));
+  }
+
+  function stripRetractedPrefix(str) {
+    return String(str || "").replace(RETRACTED_PREFIX_RE, "").trim();
+  }
+
   const Evaluator = {
     candidateFromS2(item) {
       if (!item || !item.title) return null;
       const years = new Set();
       if (item.year) years.add(Number(item.year));
       const authors = (item.authors || []).map((a) => a.name || "").filter(Boolean);
-      return { source: "Semantic Scholar", titles: [item.title], years, authors };
+      const titles = [item.title];
+      return { source: "Semantic Scholar", titles, years, authors, isRetracted: hasRetractedTitle(titles) };
     },
 
     candidateFromCrossref(msg) {
@@ -33,7 +45,13 @@
         .map((a) => `${a.given || ""} ${a.family || ""}`.trim() || a.name || "")
         .filter(Boolean);
 
-      return { source: "Crossref", titles, years, authors };
+      const hasRetractionUpdate =
+        (Array.isArray(msg["update-to"]) &&
+          msg["update-to"].some((u) => u && /retract/i.test(String(u.type || u.label || "")))) ||
+        Boolean(msg.relation && Array.isArray(msg.relation["is-retracted-by"]) && msg.relation["is-retracted-by"].length > 0);
+      const isRetracted = hasRetractionUpdate || hasRetractedTitle(titles);
+
+      return { source: "Crossref", titles, years, authors, isRetracted };
     },
 
     candidateFromDataCite(payload) {
@@ -62,7 +80,9 @@
       const authors = (work.authorships || [])
         .map((a) => (a && a.author && a.author.display_name) || a.raw_author_name || "")
         .filter(Boolean);
-      return { source: "OpenAlex", titles: [title], years, authors };
+      const titles = [title];
+      const isRetracted = Boolean(work.is_retracted) || hasRetractedTitle(titles);
+      return { source: "OpenAlex", titles, years, authors, isRetracted };
     },
 
     candidateFromPubMed(doc) {
@@ -80,7 +100,12 @@
         .map((a) => (a && a.name) || "")
         .filter(Boolean);
 
-      return { source: "PubMed", titles: [title], years, authors };
+      const titles = [title];
+      const isRetracted =
+        (Array.isArray(doc.pubtype) && doc.pubtype.some((p) => /retract/i.test(String(p || "")))) ||
+        hasRetractedTitle(titles);
+
+      return { source: "PubMed", titles, years, authors, isRetracted };
     },
 
     candidateFromWebUrl(payload) {
@@ -155,7 +180,13 @@
         titles.some((t) => TextUtils.titleSimilarity(rawStart, t) >= threshold);
 
       if (!rawStartsWithTitle && entry.title && titles.length > 0) {
-        const sim = Math.max(...titles.map((t) => TextUtils.titleSimilarity(entry.title, t)));
+        const entryTitleClean = stripRetractedPrefix(entry.title) || entry.title;
+        const sim = Math.max(
+          ...titles.flatMap((t) => [
+            TextUtils.titleSimilarity(entry.title, t),
+            TextUtils.titleSimilarity(entryTitleClean, stripRetractedPrefix(t) || t),
+          ])
+        );
         if (sim < threshold) {
           problems.push(`Titel weicht ab (Ähnlichkeit ${Math.round(sim * 100)}%)`);
           status = "titel_abweichend";
@@ -191,10 +222,25 @@
       if (problems.length > 0) {
         return {
           ok: false,
+          retracted: false,
           incomplete: false,
           incompleteReason: "",
           status,
           detail: `${sourceLabel}: ${problems.join("; ")} -> gefunden: ${foundDesc}`,
+          source: sourceLabel,
+          foundTitle,
+        };
+      }
+
+      const isRetracted = Boolean(candidate.isRetracted) || hasRetractedTitle(titles);
+      if (isRetracted) {
+        return {
+          ok: false,
+          retracted: true,
+          incomplete: false,
+          incompleteReason: "",
+          status: "retracted",
+          detail: `${sourceLabel}: Article retracted! Artikel wurde offiziell zurückgezogen -> ${foundDesc}`,
           source: sourceLabel,
           foundTitle,
         };
@@ -209,6 +255,7 @@
         const incompleteReason = missingFields.join(", ");
         return {
           ok: true,
+          retracted: false,
           incomplete: true,
           incompleteReason,
           status: "unvollstaendig",
@@ -221,6 +268,7 @@
       const shortTag = entry.isShortCitation && !sourceLabel.includes("Kurzzitat") ? " (Kurzzitat)" : "";
       return {
         ok: true,
+        retracted: false,
         incomplete: false,
         incompleteReason: "",
         status: "ok",
