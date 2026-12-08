@@ -218,12 +218,13 @@
         };
       }
 
+      const shortTag = entry.isShortCitation && !sourceLabel.includes("Kurzzitat") ? " (Kurzzitat)" : "";
       return {
         ok: true,
         incomplete: false,
         incompleteReason: "",
         status: "ok",
-        detail: `${sourceLabel}${entry.isShortCitation ? " (Kurzzitat)" : ""}: passt -> ${foundDesc}`,
+        detail: `${sourceLabel}${shortTag}: passt -> ${foundDesc}`,
         source: sourceLabel,
         foundTitle,
       };

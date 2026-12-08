@@ -331,6 +331,17 @@
       return Evaluator.bestByTitle(entry, candidates);
     }
 
+    async lookupPubMedByShortCitation(entry, signal) {
+      if (!entry.firstAuthor || !entry.volume || !entry.firstPage || !entry.year) return null;
+      const cleanAuthor = entry.firstAuthor.replace(/["[\]():;]/g, "").trim().slice(0, 60);
+      if (!cleanAuthor) return null;
+      const term = `${cleanAuthor}[Author] AND ${entry.volume}[VI] AND ${entry.firstPage}[PG] AND ${entry.year}[DP]`;
+      const ids = await this.searchPubMedIds(term, signal);
+      if (ids.length === 0) return null;
+      const candidates = await this.fetchPubMedSummaries(ids.slice(0, 3), signal);
+      return candidates[0] || null;
+    }
+
     async lookupWebUrl(url, signal) {
       if (!url || !/^https?:\/\//i.test(url) || !this.useS2Proxy) return null;
       const proxyUrl = `${CONFIG.URL_CHECK_PROXY_URL}?url=${encodeURIComponent(url)}`;

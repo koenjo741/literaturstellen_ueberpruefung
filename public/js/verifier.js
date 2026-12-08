@@ -71,6 +71,23 @@
         }
       }
 
+      // 3b) Kurzzitate ohne Titel & ohne DOI (z. B. Nature News & Views: "Autor et al. Journal Vol, Page (Year)")
+      if (
+        !entry.s2Id &&
+        entry.isShortCitation &&
+        entry.volume &&
+        entry.firstPage &&
+        entry.year &&
+        entry.firstAuthor &&
+        useCrossrefFallback &&
+        typeof client.lookupPubMedByShortCitation === "function"
+      ) {
+        const okShort = await trySource("PubMed (Kurzzitat)", () =>
+          client.lookupPubMedByShortCitation(entry, signal)
+        );
+        if (okShort) return okShort;
+      }
+
       // 4) arXiv / PMC / PMID ohne S2-Treffer: DataCite / OpenAlex-Direktabfrage -> Titelsuche
       if (!entry.doi && entry.arxivId && useCrossrefFallback) {
         const okDc = await trySource("DataCite", () =>

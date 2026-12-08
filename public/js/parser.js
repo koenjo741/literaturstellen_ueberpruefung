@@ -27,6 +27,8 @@
     "^[A-Z]\\.\\s+\\S+\\s+et al\\.(?:,.+\\s+\\d{1,3})?$",
     "^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\\-]+\\s+et\\s+al\\.?$",
     "^.{3,50}\\s+\\d{1,4}\\s+\\((?:19|20)\\d{2}\\)\\s+\\d{4,}$",
+    "^nature\\s+medicine$",
+    "^News\\s*&\\s*views$",
   ];
 
   const STOP_SECTION_PATTERNS = [
@@ -36,10 +38,10 @@
     "Copyright\\s*©",
     "Publisher[’']s Note\\b",
     "journal\\s+archive\\s+at\\s+nejm\\.org",
-    "nature medicine$",
     "Year in review$",
     "History$",
     "Acknowledgments?$",
+    "Competing interests$",
     "Conflict of Interest$",
     "Open Data$",
     "ORCID$",
@@ -121,17 +123,30 @@
         .trim();
     },
 
-    isShortCitationSegment(segment) {
-      const s = (segment || "").replace(/^[ .;:,]+|[ .;:,]+$/g, "").trim();
+    SHORT_CITE_VOL_PAGE_RE:
+      /^([A-Za-zÀ-ÿ0-9.&'\-\s]{2,55}?)\s+(\d{1,5})(?:\(\d+\))?,\s*([a-z]*\d+)(?:[–-][a-z]*\d+)?\s*(?:\(\s*(?:19|20)\d{2}[a-z]?\s*\))?\.?\s*$/i,
+
+    isShortCitationSegment(segment, hasId = false) {
+      const s = (segment || "")
+        .replace(/\(\s*(?:19|20)\d{2}[a-z]?\s*\)\.?\s*$/, "")
+        .replace(/^[ .;:,]+|[ .;:,]+$/g, "")
+        .trim();
       if (!s) return true;
       if (/^(?:preprint|available|verfügbar)\s+(?:at|unter)$/i.test(s)) return true;
       if (/^(?:proc\.|proceedings\b)/i.test(s)) return true;
+      if (hasId && s.length <= 45) {
+        const words = s.split(/\s+/);
+        const looksLikeJournalAbbrev =
+          words.length <= 5 &&
+          (/(?:^|\s)[A-Z][a-z]{0,5}\./.test(segment || "") ||
+            /^(?:Nature|Science|Lancet|Blood|Cell|BMJ|JAMA|NEJM|PNAS|Brain|Gut|Chest|Stroke|Circulation|Gastroenterology|Hepatology|Leukemia|Neurology|Oncology|Pediatrics|Radiology|Surgery|Transplantation|Immunity|Neuron)$/i.test(
+              s
+            ));
+        if (looksLikeJournalAbbrev) return true;
+      }
       const firstSentence = s.split(/\.\s+/)[0] || "";
       const hasLongTitleSentence = firstSentence.split(/\s+/).length >= 5 && /\.\s+[A-Z]/.test(s);
-      return (
-        !hasLongTitleSentence &&
-        /^[A-Za-zÀ-ÿ0-9.&'\-\s]{2,65}\s+\d{1,5}(?:\(\d+\))?,\s*[a-z]*\d+[a-z0-9\-–]*$/i.test(s)
-      );
+      return !hasLongTitleSentence && this.SHORT_CITE_VOL_PAGE_RE.test(s);
     },
 
     extractIeeeStyleTitle(rest) {
@@ -226,9 +241,21 @@
           .replace(/(?:https?:\/\/\S+|\bdoi:\s*\S+|\b10\.\d{4,9}\/\S+)[\s\S]*$/i, "")
           .replace(/\(\s*(?:19|20)\d{2}[a-z]?\s*\)\.?\s*$/, "")
           .trim();
-        if (this.isShortCitationSegment(beforeUrlOrDoi)) {
+        if (this.isShortCitationSegment(beforeUrlOrDoi, true)) {
           return { title: null, rawTitle: "", remainder: tail, isShortCitation: true };
         }
+      }
+
+      const shortCiteMatch = tail.trim().match(this.SHORT_CITE_VOL_PAGE_RE);
+      if (shortCiteMatch && this.isShortCitationSegment(tail.trim(), false)) {
+        return {
+          title: null,
+          rawTitle: "",
+          remainder: tail,
+          isShortCitation: true,
+          volume: shortCiteMatch[2],
+          firstPage: shortCiteMatch[3],
+        };
       }
 
       const quoteMatch = tail.match(/^[„"“]([^"”„“]{8,})[”"](?:\.|,|\s|$)/);
@@ -398,9 +425,26 @@
       const rawBlocks = [];
       let lockedStyle = null;
       let skipNextRunningTitle = false;
+      let inSkippedRegion = false;
 
-      for (const rawLine of lines) {
-        const line = rawLine.trim();
+      const hasFollowingSequentialRef = (startIdx, expectedMinNum) => {
+        for (let k = startIdx; k < lines.length; k++) {
+          const probe = lines[k].trim();
+          if (!probe) continue;
+          const pm = probe.match(this.NUMBERED_LINE_RE) || probe.match(this.STANDALONE_NUM_RE);
+          if (!pm) continue;
+          const pStyle = pm[1] ? "bracket" : pm[2] ? "dot" : "paren";
+          if (lockedStyle && pStyle !== lockedStyle) continue;
+          const pNum = parseInt(pm[1] || pm[2] || pm[3], 10);
+          if (pNum >= expectedMinNum && pNum <= expectedMinNum + 3) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
         if (!line) continue;
 
         if (this.PAGE_HEADER_RE.test(line) || this.PORTAL_LINE_RE.test(line)) {
@@ -421,6 +465,11 @@
           }
         }
         if (rawBlocks.length > 0 && this.STOP_SECTION_RE.test(line)) {
+          const lastNum = rawBlocks[rawBlocks.length - 1].num;
+          if (hasFollowingSequentialRef(i + 1, lastNum + 1)) {
+            inSkippedRegion = true;
+            continue;
+          }
           break;
         }
 
@@ -430,7 +479,7 @@
           const m = mInline || mStandalone;
           const style = m[1] ? "bracket" : m[2] ? "dot" : "paren";
           if (lockedStyle && style !== lockedStyle) {
-            this.appendToLastBlock(rawBlocks, line);
+            if (!inSkippedRegion) this.appendToLastBlock(rawBlocks, line);
             continue;
           }
 
@@ -438,6 +487,15 @@
           const restText = mInline ? mInline[4].trim() : "";
           const prevBlock = rawBlocks.length > 0 ? rawBlocks[rawBlocks.length - 1] : null;
           const lastNum = prevBlock ? prevBlock.num : 0;
+
+          if (inSkippedRegion) {
+            if (num > lastNum && num <= lastNum + 5) {
+              inSkippedRegion = false;
+              rawBlocks.push({ num, text: restText, lines: restText ? [restText] : [] });
+            }
+            continue;
+          }
+
           const prevEndsWithRangeDash = prevBlock ? /[-–—]\s*$/.test(prevBlock.text) : false;
           const prevEndsWithDigitRangeDash = prevBlock ? /\d[-–—]\s*$/.test(prevBlock.text) : false;
 
@@ -458,7 +516,7 @@
 
           if (!lockedStyle) lockedStyle = style;
           rawBlocks.push({ num, text: restText, lines: restText ? [restText] : [] });
-        } else {
+        } else if (!inSkippedRegion) {
           this.appendToLastBlock(rawBlocks, line);
         }
       }
@@ -545,7 +603,7 @@
       const extracted = lancet
         ? { ...lancet, isShortCitation: false }
         : this.extractTitle(text, Boolean(doi || arxivId));
-      const { title, rawTitle, remainder, isShortCitation } = extracted;
+      const { title, rawTitle, remainder, isShortCitation, volume = null, firstPage = null } = extracted;
 
       return {
         num,
@@ -558,6 +616,8 @@
         s2Id,
         title,
         isShortCitation,
+        volume,
+        firstPage,
         year: this.extractYear(text, remainder, rawTitle),
         firstAuthor: lancet ? lancet.firstAuthor : this.extractFirstAuthor(text),
       };

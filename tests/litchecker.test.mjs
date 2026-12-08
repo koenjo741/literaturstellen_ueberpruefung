@@ -1272,3 +1272,72 @@ https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5461268/pdf/fimmu-08-00496.pdf`;
     "001 --- OK, aber Zitat unvollständig: Publikationsjahr fehlt"
   );
 });
+
+test("ReferenceParser & Verifier handle multi-page Nature Medicine News & Views short citations (with and without DOI)", async () => {
+  const sample = `References
+1. Jagannath, S. et al. J. Clin. Oncol. 43, 2766–2771 (2025).
+2. Mikkilineni, L. et al. Nat. Med. https://doi.org/10.1038/s41591-026-04783-y
+(2026).
+Fig. 1 | Microenvironmental changes induced by cilta-cel in the intestine.
+Panels b and c illustrate key components.
+nature medicine
+News & views
+3. Sainz, T. P. et al. Nat. Med. https://doi.org/10.1038/s41591-026-04731-w (2026).
+13. Lin, Y. N. Engl. J. Med. 395, 1233–1236 (2026).
+Competing interests
+The authors declare no competing interest.`;
+
+  const entries = ReferenceParser.parse(sample);
+  assert.equal(entries.length, 4);
+  assert.deepEqual(
+    Array.from(entries, (e) => e.num),
+    [1, 2, 3, 13]
+  );
+
+  // #1: title-less short citation without DOI -> volume + firstPage extracted
+  assert.equal(entries[0].isShortCitation, true);
+  assert.equal(entries[0].title, null);
+  assert.equal(entries[0].volume, "43");
+  assert.equal(entries[0].firstPage, "2766");
+  assert.equal(entries[0].year, 2025);
+  assert.equal(entries[0].firstAuthor, "Jagannath");
+
+  // #2: title-less short citation with DOI -> title null, DOI extracted cleanly
+  assert.equal(entries[1].isShortCitation, true);
+  assert.equal(entries[1].title, null);
+  assert.equal(entries[1].doi, "10.1038/s41591-026-04783-y");
+  assert.equal(entries[1].year, 2026);
+
+  // Verify #1 via mocked PubMed structured short-citation lookup
+  const mockFetch = async (url) => {
+    if (url.includes("esearch.fcgi") && url.includes("Jagannath") && url.includes("43") && url.includes("2766")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({ esearchresult: { idlist: ["40459151"] } }),
+      };
+    }
+    if (url.includes("esummary.fcgi") && url.includes("40459151")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          result: {
+            "40459151": {
+              title: "Long-Term (≥5-Year) Remission and Survival After Treatment With Ciltacabtagene Autoleucel.",
+              pubdate: "2025 Sep",
+              authors: [{ name: "Jagannath S" }],
+            },
+          },
+        }),
+      };
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async () => {};
+  const v1 = await Verifier.checkEntry(entries[0], client, { useCrossrefFallback: true });
+  assert.equal(v1.ok, true);
+  assert.equal(v1.source, "PubMed (Kurzzitat)");
+});
