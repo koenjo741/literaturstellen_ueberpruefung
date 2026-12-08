@@ -1581,3 +1581,14 @@ test("ReferenceParser extracts Vancouver volume/firstPage and Verifier falls bac
   assert.equal(v.ok, true);
   assert.equal(v.source, "PubMed (Band/Seite)");
 });
+
+test("ReferenceParser strips generational suffixes (III, II, Jr., Sr.) when extracting firstAuthor", () => {
+  const entries = ReferenceParser.parse(
+    [
+      "30. Bradley III EL. A clinically based classification system for acute pancreatitis. Archives of Surgery 1993;128(5):586.",
+      "68. Smith Jr. AB. Clinical outcomes of trauma care. Nature 2020;580:10-15.",
+    ].join("\n")
+  );
+  assert.equal(entries[0].firstAuthor, "Bradley");
+  assert.equal(entries[1].firstAuthor, "Smith");
+});

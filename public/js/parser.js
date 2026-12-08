@@ -354,7 +354,11 @@
       }
       const ieeeAuthorMatch = firstCommaChunk.match(/^(?:[A-ZÄÖÜ]\.(?:\s*-?\s*[A-ZÄÖÜ]\.)*)\s+(.+)$/);
       if (ieeeAuthorMatch) {
-        const surnameWords = ieeeAuthorMatch[1].replace(/\s+et\s+al\.?$/i, "").trim().split(/\s+/);
+        const cleanedIeee = ieeeAuthorMatch[1]
+          .replace(/\s+et\s+al\.?$/i, "")
+          .replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|2nd|3rd)$/i, "")
+          .trim();
+        const surnameWords = cleanedIeee.split(/\s+/);
         const surname = surnameWords[surnameWords.length - 1].replace(/[.,;:]+$/, "");
         return surname.length >= 2 ? surname : null;
       }
@@ -371,6 +375,7 @@
 
       const withoutInitials = firstChunk
         .replace(/\s+(?:[A-ZÄÖÜ]\.?(?:\s+[A-ZÄÖÜ]\.?)*|[A-ZÄÖÜ]{1,4}(?:-[A-ZÄÖÜ]{1,3})?)$/, "")
+        .replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|2nd|3rd)$/i, "")
         .trim();
       if (withoutInitials) {
         const words = withoutInitials.split(/\s+/);
