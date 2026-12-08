@@ -16,6 +16,8 @@
     PUBMED_TOOL: "literaturstellen_pruefer",
     URL_CHECK_PROXY_URL: "/api/url-check",
     DEFAULT_TITLE_THRESHOLD: 0.85,
+    DEFAULT_CONCURRENCY: 3,
+    MAX_CONCURRENCY: 6,
     YEAR_TOLERANCE: 1,
     S2_GAP_WITH_KEY_MS: 1500,
     S2_GAP_NO_KEY_MS: 3000,

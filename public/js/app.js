@@ -23,9 +23,6 @@
     btnCopy: document.getElementById("btnCopy"),
     btnDownload: document.getElementById("btnDownload"),
     parsedCount: document.getElementById("parsedCount"),
-    apiKeyInput: document.getElementById("apiKeyInput"),
-    thresholdInput: document.getElementById("thresholdInput"),
-    crossrefFallbackInput: document.getElementById("crossrefFallbackInput"),
     progressWrap: document.getElementById("progressWrap"),
     progressLabel: document.getElementById("progressLabel"),
     progressPct: document.getElementById("progressPct"),
@@ -219,14 +216,12 @@
     dom.kpiDuration.textContent = "läuft…";
     renderOutputs();
 
-    const thresholdRaw = parseFloat(dom.thresholdInput.value);
-    const threshold = Number.isFinite(thresholdRaw)
-      ? Math.min(1.0, Math.max(0.5, thresholdRaw))
-      : CONFIG.DEFAULT_TITLE_THRESHOLD;
-    const useCrossrefFallback = dom.crossrefFallbackInput.checked;
+    const threshold = CONFIG.DEFAULT_TITLE_THRESHOLD;
+    const concurrency = CONFIG.DEFAULT_CONCURRENCY;
+    const useCrossrefFallback = true;
 
     const client = new ApiClient({
-      apiKey: dom.apiKeyInput.value,
+      apiKey: CONFIG.DEFAULT_S2_API_KEY,
       onNotice: (msg) => showNotice(msg),
     });
 
@@ -234,17 +229,23 @@
     let aborted = false;
 
     try {
-      for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i];
-        setProgress(i, entries.length, `Prüfe ${TextUtils.formatRefNumber(entry.num)}…`);
-        const verdict = await Verifier.checkEntry(entry, client, {
-          useCrossrefFallback,
-          threshold,
-          signal,
-        });
-        state.results.push({ entry, verdict });
-        renderOutputs((performance.now() - startedAt) / 1000);
-      }
+      const parallelSuffix = concurrency > 1 ? ` (${concurrency}× parallel)` : "";
+      setProgress(0, entries.length, `Starte Prüfung${parallelSuffix}…`);
+      await Verifier.checkEntries(entries, client, {
+        concurrency,
+        useCrossrefFallback,
+        threshold,
+        signal,
+        onResult: ({ entry, verdict, completed, total }) => {
+          state.results.push({ entry, verdict });
+          setProgress(
+            completed,
+            total,
+            `Geprüft: ${completed}/${total}${parallelSuffix} (zuletzt ${TextUtils.formatRefNumber(entry.num)})…`
+          );
+          renderOutputs((performance.now() - startedAt) / 1000);
+        },
+      });
       setProgress(entries.length, entries.length, "Prüfung abgeschlossen.");
     } catch (err) {
       if (err && err.name === "AbortError") {
@@ -268,19 +269,6 @@
   }
 
   // Initialisierung
-  try {
-    const savedKey = localStorage.getItem("litchecker_s2_api_key");
-    dom.apiKeyInput.value = savedKey !== null ? savedKey : CONFIG.DEFAULT_S2_API_KEY;
-  } catch (_) {
-    dom.apiKeyInput.value = CONFIG.DEFAULT_S2_API_KEY;
-  }
-
-  dom.apiKeyInput.addEventListener("change", () => {
-    try {
-      localStorage.setItem("litchecker_s2_api_key", dom.apiKeyInput.value.trim());
-    } catch (_) {}
-  });
-
   applyTheme(document.documentElement.getAttribute("data-theme") || "dark");
 
   dom.themeToggle.addEventListener("click", () => {

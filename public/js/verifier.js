@@ -131,6 +131,61 @@
         foundTitle: (substantive && substantive.foundTitle) || "",
       };
     },
+
+    async checkEntries(
+      entries,
+      client,
+      {
+        concurrency = CONFIG.DEFAULT_CONCURRENCY,
+        useCrossrefFallback = true,
+        threshold = CONFIG.DEFAULT_TITLE_THRESHOLD,
+        signal,
+        onResult = null,
+      } = {}
+    ) {
+      if (!Array.isArray(entries) || entries.length === 0) return [];
+
+      const parsedConcurrency = Number.isFinite(Number(concurrency))
+        ? Math.floor(Number(concurrency))
+        : CONFIG.DEFAULT_CONCURRENCY;
+      const workerCount = Math.min(
+        entries.length,
+        Math.max(1, Math.min(CONFIG.MAX_CONCURRENCY, parsedConcurrency))
+      );
+
+      let nextIndex = 0;
+      let completed = 0;
+      const results = new Array(entries.length);
+
+      const createAbortError = () => {
+        const err = new Error("Aborted");
+        err.name = "AbortError";
+        return err;
+      };
+
+      const worker = async () => {
+        while (nextIndex < entries.length) {
+          if (signal && signal.aborted) {
+            throw createAbortError();
+          }
+          const idx = nextIndex++;
+          const entry = entries[idx];
+          const verdict = await this.checkEntry(entry, client, {
+            useCrossrefFallback,
+            threshold,
+            signal,
+          });
+          results[idx] = { entry, verdict };
+          completed++;
+          if (typeof onResult === "function") {
+            onResult({ entry, verdict, completed, total: entries.length });
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+      return results.filter(Boolean).sort((a, b) => a.entry.num - b.entry.num);
+    },
   };
 
   global.LitChecker = Object.assign(global.LitChecker || {}, { Verifier });

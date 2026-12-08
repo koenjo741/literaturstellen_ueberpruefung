@@ -1143,3 +1143,125 @@ test("Verifier verifies live Web-URL sources by page title and flags HTTP 404 or
   assert.equal(vMismatch.ok, false);
   assert.equal(vMismatch.status, "titel_abweichend");
 });
+
+test("ApiClient.throttle reserves distinct slots under concurrent calls and deduplicates in-flight requests", async () => {
+  const recordedWaits = [];
+  let fetchCalls = 0;
+
+  const mockFetch = async () => {
+    fetchCalls++;
+    await new Promise((r) => setTimeout(r, 15));
+    return { status: 200, headers: new Map(), json: async () => ({ ok: true }) };
+  };
+
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async (ms) => {
+    recordedWaits.push(ms);
+  };
+
+  // 3 concurrent throttle calls on the same bucket must reserve distinct staggered slots
+  await Promise.all([
+    client.throttle("s2", 100),
+    client.throttle("s2", 100),
+    client.throttle("s2", 100),
+  ]);
+  assert.equal(recordedWaits.length, 2);
+  assert.ok(recordedWaits[0] >= 90 && recordedWaits[0] <= 110, `expected ~100ms, got ${recordedWaits[0]}`);
+  assert.ok(recordedWaits[1] >= 190 && recordedWaits[1] <= 210, `expected ~200ms, got ${recordedWaits[1]}`);
+
+  // 3 concurrent identical fetchJson calls must share a single in-flight request
+  const [r1, r2, r3] = await Promise.all([
+    client.fetchJson("https://api.crossref.org/works/10.1000/dedup", { bucket: "crossref" }),
+    client.fetchJson("https://api.crossref.org/works/10.1000/dedup", { bucket: "crossref" }),
+    client.fetchJson("https://api.crossref.org/works/10.1000/dedup", { bucket: "crossref" }),
+  ]);
+  assert.equal(fetchCalls, 1);
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+  assert.equal(r3.ok, true);
+});
+
+test("Verifier.checkEntries runs with bounded concurrency, respects AbortSignal, and returns sorted results", async () => {
+  const entries = [1, 2, 3, 4, 5, 6].map((num) => ({
+    num,
+    raw: `${num}. Author${num}. Clinical evaluation of study protocol number ${num}. 2020.`,
+    doi: `10.1000/test.${num}`,
+    s2Id: `DOI:10.1000/test.${num}`,
+    title: `Clinical evaluation of study protocol number ${num}`,
+    year: 2020,
+    firstAuthor: `Author${num}`,
+  }));
+
+  let active = 0;
+  let maxActive = 0;
+  const mockClient = {
+    lookupS2ById: async (s2Id) => {
+      active++;
+      if (active > maxActive) maxActive = active;
+      const num = parseInt(s2Id.split(".").pop(), 10);
+      // Earlier entries take slightly longer so completions happen out of order
+      await new Promise((r) => setTimeout(r, (7 - num) * 8));
+      active--;
+      return {
+        source: "Semantic Scholar",
+        titles: [`Clinical evaluation of study protocol number ${num}`],
+        years: new Set([2020]),
+        authors: [`Author${num}`],
+      };
+    },
+  };
+
+  let callbacks = 0;
+  const results = await Verifier.checkEntries(entries, mockClient, {
+    concurrency: 3,
+    useCrossrefFallback: false,
+    onResult: () => {
+      callbacks++;
+    },
+  });
+
+  assert.equal(maxActive, 3);
+  assert.equal(callbacks, 6);
+  assert.deepEqual(
+    Array.from(results, (r) => r.entry.num),
+    [1, 2, 3, 4, 5, 6]
+  );
+  assert.ok(results.every((r) => r.verdict.ok));
+
+  // Verify AbortSignal stops execution cleanly
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    () => Verifier.checkEntries(entries, mockClient, { concurrency: 3, signal: controller.signal }),
+    (err) => err && err.name === "AbortError"
+  );
+});
+
+test("ReferenceParser ignores access/cited dates ([cited 2023 Jul 31]) when extracting publication year", async () => {
+  const raw = `1. Dickinson AM. Graft-versus-Leukemia Effect Following Hematopoietic Stem Cell
+Transplantation for Leukemia [cited 2023 Jul 31]. Available from: URL:
+https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5461268/pdf/fimmu-08-00496.pdf`;
+
+  const [entry] = ReferenceParser.parse(raw);
+  assert.equal(entry.pmcId, "PMC5461268");
+  assert.equal(entry.firstAuthor, "Dickinson");
+  assert.equal(entry.year, null);
+  assert.equal(
+    entry.title,
+    "Graft-versus-Leukemia Effect Following Hematopoietic Stem Cell Transplantation for Leukemia"
+  );
+
+  // When the API returns the real publication year 2017, evaluation must pass (OK)
+  const verdict = Evaluator.evaluate(
+    entry,
+    {
+      source: "Crossref-Titelsuche",
+      titles: ["Graft-versus-Leukemia Effect Following Hematopoietic Stem Cell Transplantation for Leukemia"],
+      years: new Set([2017]),
+      authors: ["Anne M. Dickinson"],
+    },
+    "Crossref-Titelsuche",
+    0.85
+  );
+  assert.equal(verdict.ok, true);
+});

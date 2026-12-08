@@ -13,10 +13,11 @@
           ? useS2Proxy
           : typeof global.location !== "undefined" && /^https?:$/i.test(global.location.protocol);
       this.keyRejected = false;
-      this.lastRequestAt = { s2: 0, crossref: 0, datacite: 0, openalex: 0, pubmed: 0, web: 0 };
+      this.nextSlotAt = { s2: 0, crossref: 0, datacite: 0, openalex: 0, pubmed: 0, web: 0 };
       this.s2Consecutive429 = 0;
       this.s2CooldownUntil = 0;
       this.cache = new Map();
+      this.inFlight = new Map();
     }
 
     getBucketGap(bucket) {
@@ -54,11 +55,14 @@
     }
 
     async throttle(bucket, gapMs, signal) {
-      const elapsed = Date.now() - (this.lastRequestAt[bucket] || 0);
-      if (elapsed < gapMs) {
-        await this.sleep(gapMs - elapsed, signal);
+      // Synchrone Slot-Reservierung verhindert Race-Conditions bei parallelen Workern
+      const now = Date.now();
+      const nextAllowed = Math.max(now, this.nextSlotAt[bucket] || 0);
+      this.nextSlotAt[bucket] = nextAllowed + gapMs;
+      const waitMs = nextAllowed - now;
+      if (waitMs > 0) {
+        await this.sleep(waitMs, signal);
       }
-      this.lastRequestAt[bucket] = Date.now();
     }
 
     isS2InCooldown() {
@@ -70,88 +74,100 @@
       if (this.cache.has(cacheKey)) {
         return this.cache.get(cacheKey);
       }
+      if (this.inFlight.has(cacheKey)) {
+        return this.inFlight.get(cacheKey);
+      }
 
-      let delay = 2000;
-      let lastError = "Unbekannter Fehler";
+      const workPromise = (async () => {
+        let delay = 2000;
+        let lastError = "Unbekannter Fehler";
 
-      for (let attempt = 0; attempt <= retries; attempt++) {
-        await this.throttle(bucket, this.getBucketGap(bucket), signal);
+        for (let attempt = 0; attempt <= retries; attempt++) {
+          await this.throttle(bucket, this.getBucketGap(bucket), signal);
 
-        const reqHeaders = { ...headers };
-        if (bucket === "s2" && this.apiKey && !this.keyRejected) {
-          reqHeaders["x-api-key"] = this.apiKey;
-        }
+          const reqHeaders = { ...headers };
+          if (bucket === "s2" && this.apiKey && !this.keyRejected) {
+            reqHeaders["x-api-key"] = this.apiKey;
+          }
 
-        let resp;
-        try {
-          resp = await this.fetchImpl(url, { method: "GET", headers: reqHeaders, signal });
-        } catch (err) {
-          if (err && err.name === "AbortError") throw err;
-          lastError =
-            bucket === "s2"
-              ? "S2 nicht erreichbar / Rate-Limit"
-              : (err && err.message) || "Netzwerkfehler";
-          if (attempt < retries) {
+          let resp;
+          try {
+            resp = await this.fetchImpl(url, { method: "GET", headers: reqHeaders, signal });
+          } catch (err) {
+            if (err && err.name === "AbortError") throw err;
+            lastError =
+              bucket === "s2"
+                ? "S2 nicht erreichbar / Rate-Limit"
+                : (err && err.message) || "Netzwerkfehler";
+            if (attempt < retries) {
+              await this.sleep(delay, signal);
+              delay *= 2;
+              continue;
+            }
+            break;
+          }
+
+          if (resp.status === 200) {
+            if (bucket === "s2") this.s2Consecutive429 = 0;
+            const data = await resp.json();
+            this.cache.set(cacheKey, data);
+            return data;
+          }
+
+          if (resp.status === 404) {
+            const ct = (resp.headers && resp.headers.get && resp.headers.get("content-type")) || "";
+            if (bucket === "s2" && this.useS2Proxy && url.startsWith("/api/s2/") && !ct.includes("application/json")) {
+              this.useS2Proxy = false;
+              throw new Error("PROXY_UNAVAILABLE");
+            }
+            this.cache.set(cacheKey, null);
+            return null;
+          }
+
+          if ((resp.status === 401 || resp.status === 403) && bucket === "s2" && this.apiKey && !this.keyRejected) {
+            this.keyRejected = true;
+            this.onNotice("Semantic-Scholar-Key wurde abgelehnt – es wird ohne Key weitergeprüft.");
+            continue;
+          }
+
+          if (resp.status === 429) {
+            lastError = "HTTP 429 (Rate-Limit)";
+            if (bucket === "s2") {
+              this.s2Consecutive429 += 1;
+              if (this.s2Consecutive429 >= 2) {
+                this.s2CooldownUntil = Date.now() + CONFIG.S2_COOLDOWN_MS;
+                this.onNotice(
+                  "Semantic Scholar meldet derzeit Rate-Limit (HTTP 429) – nutze Crossref-Fallback während der Abkühlphase."
+                );
+                throw new Error(lastError);
+              }
+            }
+            const retryAfter = parseFloat((resp.headers && resp.headers.get && resp.headers.get("Retry-After")) || "");
+            const waitMs = Number.isFinite(retryAfter) ? Math.min(retryAfter * 1000, 6000) : delay;
+            await this.sleep(waitMs, signal);
+            delay *= 2;
+            continue;
+          }
+
+          if (resp.status >= 500 && resp.status < 600) {
+            lastError = `HTTP ${resp.status}`;
             await this.sleep(delay, signal);
             delay *= 2;
             continue;
           }
-          break;
+
+          throw new Error(`HTTP ${resp.status}`);
         }
 
-        if (resp.status === 200) {
-          if (bucket === "s2") this.s2Consecutive429 = 0;
-          const data = await resp.json();
-          this.cache.set(cacheKey, data);
-          return data;
-        }
+        throw new Error(lastError);
+      })();
 
-        if (resp.status === 404) {
-          const ct = (resp.headers && resp.headers.get && resp.headers.get("content-type")) || "";
-          if (bucket === "s2" && this.useS2Proxy && url.startsWith("/api/s2/") && !ct.includes("application/json")) {
-            this.useS2Proxy = false;
-            throw new Error("PROXY_UNAVAILABLE");
-          }
-          this.cache.set(cacheKey, null);
-          return null;
-        }
-
-        if ((resp.status === 401 || resp.status === 403) && bucket === "s2" && this.apiKey && !this.keyRejected) {
-          this.keyRejected = true;
-          this.onNotice("Semantic-Scholar-Key wurde abgelehnt – es wird ohne Key weitergeprüft.");
-          continue;
-        }
-
-        if (resp.status === 429) {
-          lastError = "HTTP 429 (Rate-Limit)";
-          if (bucket === "s2") {
-            this.s2Consecutive429 += 1;
-            if (this.s2Consecutive429 >= 2) {
-              this.s2CooldownUntil = Date.now() + CONFIG.S2_COOLDOWN_MS;
-              this.onNotice(
-                "Semantic Scholar meldet derzeit Rate-Limit (HTTP 429) – nutze Crossref-Fallback während der Abkühlphase."
-              );
-              throw new Error(lastError);
-            }
-          }
-          const retryAfter = parseFloat((resp.headers && resp.headers.get && resp.headers.get("Retry-After")) || "");
-          const waitMs = Number.isFinite(retryAfter) ? Math.min(retryAfter * 1000, 6000) : delay;
-          await this.sleep(waitMs, signal);
-          delay *= 2;
-          continue;
-        }
-
-        if (resp.status >= 500 && resp.status < 600) {
-          lastError = `HTTP ${resp.status}`;
-          await this.sleep(delay, signal);
-          delay *= 2;
-          continue;
-        }
-
-        throw new Error(`HTTP ${resp.status}`);
+      this.inFlight.set(cacheKey, workPromise);
+      try {
+        return await workPromise;
+      } finally {
+        this.inFlight.delete(cacheKey);
       }
-
-      throw new Error(lastError);
     }
 
     async fetchS2(proxyUrl, directUrl, signal) {

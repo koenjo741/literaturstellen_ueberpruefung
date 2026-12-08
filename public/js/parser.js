@@ -258,7 +258,13 @@
         String(s || "")
           .replace(/https?:\/\/\S+/gi, " ")
           .replace(/\bdoi:\s*\S+/gi, " ")
-          .replace(/\b10\.\d{4,9}\/\S+/gi, " ");
+          .replace(/\b10\.\d{4,9}\/\S+/gi, " ")
+          .replace(/\[\s*(?:cited|accessed|retrieved|abgerufen|stand|zitiert|viewed|last\s+accessed)\b[^\]]*\]/gi, " ")
+          .replace(
+            /\b(?:cited|accessed|retrieved|abgerufen(?:\s+am)?|last\s+accessed|viewed(?:\s+on)?|zugriff(?:\s+am)?|stand)\s*:?\s*(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?)?(?:[A-Za-zÄÖÜäöüß]{3,12}\.?\s+\d{1,2},?\s+)?(?:19|20)\d{2}(?:\s+[A-Za-zÄÖÜäöüß]{3,12}\.?\s+\d{1,2})?/gi,
+            " "
+          )
+          .replace(/\b(?:abgerufen(?:\s+am)?|zugriff(?:\s+am)?|stand)\s*:?\s*\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}\b/gi, " ");
 
       const apaYear = stripIds(rest).match(this.APA_YEAR_RE);
       if (apaYear && apaYear.index < rest.length * 0.7) {

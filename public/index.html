@@ -27,7 +27,7 @@
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Farbschema umschalten">
           ☀ Hell
         </button>
-        <span class="badge-version">v1.17.0</span>
+        <span class="badge-version">v1.18.0</span>
       </div>
     </header>
 
@@ -57,26 +57,6 @@
         </div>
         <span id="parsedCount" class="hint-inline">0 Literaturstellen erkannt</span>
       </div>
-
-      <details class="settings">
-        <summary>API- &amp; Prüf-Einstellungen</summary>
-        <div class="settings-grid">
-          <div class="setting-item">
-            <label class="field-label" for="apiKeyInput">Semantic Scholar API-Key (optional, sonst Netlify-Server-Key)</label>
-            <input id="apiKeyInput" type="password" autocomplete="off" placeholder="Optionaler eigener S2-API-Key" />
-          </div>
-          <div class="setting-item">
-            <label class="field-label" for="thresholdInput">Titel-Ähnlichkeitsschwelle (0.50 – 1.00)</label>
-            <input id="thresholdInput" type="number" min="0.5" max="1.0" step="0.05" value="0.85" />
-          </div>
-          <div class="setting-item">
-            <label class="checkbox-row">
-              <input id="crossrefFallbackInput" type="checkbox" checked />
-              <span>Crossref / DataCite / OpenAlex / PubMed als Fallback nutzen</span>
-            </label>
-          </div>
-        </div>
-      </details>
 
       <div id="progressWrap" class="progress-wrap" aria-live="polite">
         <div class="progress-meta">
