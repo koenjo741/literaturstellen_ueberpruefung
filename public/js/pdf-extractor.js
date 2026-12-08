@@ -6,8 +6,8 @@
   const PDFJS_MODULE_URL = `${PDFJS_CDN_BASE}/pdf.min.mjs`;
   const PDFJS_WORKER_URL = `${PDFJS_CDN_BASE}/pdf.worker.min.mjs`;
 
-  const REF_HEADING_RE =
-    /^(?:\d+(?:\.\d+)*\.?\s+)?(?:Selected\s+)?(?:References|Reference\s+List|List\s+of\s+References|Literature\s+Cited|Cited\s+Literature|Literature|Bibliography|Works\s+Cited|Literaturverzeichnis|Literaturangaben|Literatur|Quellenverzeichnis|Quellenangaben|Quellen|Bibliographie|Bibliografie)$/i;
+  const { CONFIG } = global.LitChecker;
+  const REF_HEADING_RE = new RegExp(CONFIG.REF_HEADING_PATTERN, "i");
 
   let pdfjsPromise = null;
 

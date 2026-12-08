@@ -27,6 +27,8 @@
     OPENALEX_GAP_MS: 200,
     PUBMED_GAP_MS: 500,
     WEB_URL_GAP_MS: 300,
+    REF_HEADING_PATTERN:
+      "^(?:\\d+(?:\\.\\d+)*\\.?\\s+)?(?:Selected\\s+)?(?:References|Reference\\s+List|List\\s+of\\s+References|Literature\\s+Cited|Cited\\s+Literature|Literature|Bibliography|Works\\s+Cited|Literaturverzeichnis|Literaturangaben|Literatur|Quellenverzeichnis|Quellenangaben|Quellen|Bibliographie|Bibliografie)$",
   });
 
   const CHAR_TRANSLIT = Object.freeze({
@@ -142,6 +144,12 @@
       if (!ok) return `${prefix} --- Manuell nachprüfen!`;
       if (incompleteReason) return `${prefix} --- OK, aber Zitat unvollständig: ${incompleteReason}`;
       return `${prefix} --- OK`;
+    },
+
+    createAbortError() {
+      const err = new Error("Aborted");
+      err.name = "AbortError";
+      return err;
     },
   };
 

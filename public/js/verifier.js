@@ -1,7 +1,51 @@
 (function (global) {
   "use strict";
 
-  const { CONFIG, Evaluator } = global.LitChecker;
+  const { CONFIG, TextUtils, Evaluator } = global.LitChecker;
+
+  async function tryChain(steps, trySource) {
+    for (const [label, fn] of steps) {
+      const hit = await trySource(label, fn);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function buildTitleFallbackSteps(entry, client, signal) {
+    return [
+      ["Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal)],
+      ["OpenAlex-Titelsuche", () => client.lookupOpenAlexByTitle(entry, signal)],
+      ["PubMed-Titelsuche", () => client.lookupPubMedByTitle(entry, signal)],
+    ];
+  }
+
+  function summarizeFailure(entry, attempts) {
+    const substantive = attempts.find((a) => a.status !== "nicht_gefunden" && a.status !== "fehler");
+    const status = substantive
+      ? substantive.status
+      : attempts.some((a) => a.status === "fehler")
+        ? "fehler"
+        : "nicht_gefunden";
+
+    const webAttempt = attempts.find((a) => a.source === "Web-URL");
+    let detail = attempts.map((a) => a.detail).join(" | ") || "Keine prüfbare ID oder Titel erkannt.";
+    if (entry.url && !entry.doi && !entry.arxivId && webAttempt && webAttempt.status === "fehler") {
+      detail = webAttempt.detail;
+    } else if (entry.url && !entry.doi && !entry.arxivId && status === "nicht_gefunden") {
+      detail =
+        "Web-/Presse-/Behördenquelle ohne DOI (nicht in Fachdatenbanken indexiert) – bitte über den Link manuell prüfen.";
+    }
+
+    return {
+      ok: false,
+      incomplete: false,
+      incompleteReason: "",
+      status,
+      detail,
+      source: (substantive && substantive.source) || (attempts[0] && attempts[0].source) || "",
+      foundTitle: (substantive && substantive.foundTitle) || "",
+    };
+  }
 
   const Verifier = {
     async checkEntry(
@@ -21,6 +65,8 @@
           if (err && err.name === "AbortError") throw err;
           attempts.push({
             ok: false,
+            incomplete: false,
+            incompleteReason: "",
             status: "fehler",
             detail: `${label}: ${(err && err.message) || "Fehler"}`,
             source: label,
@@ -36,39 +82,31 @@
         if (ok) return ok;
       }
 
-      // 2) Gegenprüfung / Fallback: Crossref -> DataCite -> OpenAlex (DOI)
+      // 2) Gegenprüfung / Fallback für DOIs: Crossref -> DataCite -> OpenAlex -> PubMed
       if (useCrossrefFallback && entry.doi) {
         const okCr = await trySource("Crossref", () => client.lookupCrossrefByDoi(entry.doi, signal));
         if (okCr) return okCr;
 
         const lastAttempt = attempts[attempts.length - 1];
         if (!lastAttempt || lastAttempt.status === "nicht_gefunden" || lastAttempt.status === "fehler") {
-          const okDc = await trySource("DataCite", () => client.lookupDataCiteByDoi(entry.doi, signal));
-          if (okDc) return okDc;
-
-          const okOa = await trySource("OpenAlex", () => client.lookupOpenAlexByDoi(entry.doi, signal));
-          if (okOa) return okOa;
-
-          const okPm = await trySource("PubMed", () => client.lookupPubMedByDoi(entry.doi, signal));
-          if (okPm) return okPm;
+          const okDoi = await tryChain(
+            [
+              ["DataCite", () => client.lookupDataCiteByDoi(entry.doi, signal)],
+              ["OpenAlex", () => client.lookupOpenAlexByDoi(entry.doi, signal)],
+              ["PubMed", () => client.lookupPubMedByDoi(entry.doi, signal)],
+            ],
+            trySource
+          );
+          if (okDoi) return okDoi;
         }
       }
 
       // 3) Ohne ID: Titelsuche (S2 -> Crossref -> OpenAlex -> PubMed)
       if (!entry.s2Id && entry.title) {
-        const okS2 = await trySource("S2-Titelsuche", () => client.lookupS2ByTitle(entry, signal));
-        if (okS2) return okS2;
-
-        if (useCrossrefFallback) {
-          const okCr = await trySource("Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal));
-          if (okCr) return okCr;
-
-          const okOa = await trySource("OpenAlex-Titelsuche", () => client.lookupOpenAlexByTitle(entry, signal));
-          if (okOa) return okOa;
-
-          const okPm = await trySource("PubMed-Titelsuche", () => client.lookupPubMedByTitle(entry, signal));
-          if (okPm) return okPm;
-        }
+        const steps = [["S2-Titelsuche", () => client.lookupS2ByTitle(entry, signal)]];
+        if (useCrossrefFallback) steps.push(...buildTitleFallbackSteps(entry, client, signal));
+        const okTitle = await tryChain(steps, trySource);
+        if (okTitle) return okTitle;
       }
 
       // 3b) Kurzzitate ohne Titel & ohne DOI (z. B. Nature News & Views: "Autor et al. Journal Vol, Page (Year)")
@@ -81,49 +119,34 @@
         entry.firstAuthor &&
         useCrossrefFallback
       ) {
+        const shortSteps = [];
         if (typeof client.lookupPubMedByShortCitation === "function") {
-          const okShortPm = await trySource("PubMed (Kurzzitat)", () =>
-            client.lookupPubMedByShortCitation(entry, signal)
-          );
-          if (okShortPm) return okShortPm;
+          shortSteps.push(["PubMed (Kurzzitat)", () => client.lookupPubMedByShortCitation(entry, signal)]);
         }
         if (typeof client.lookupOpenAlexByShortCitation === "function") {
-          const okShortOa = await trySource("OpenAlex (Kurzzitat)", () =>
-            client.lookupOpenAlexByShortCitation(entry, signal)
-          );
-          if (okShortOa) return okShortOa;
+          shortSteps.push(["OpenAlex (Kurzzitat)", () => client.lookupOpenAlexByShortCitation(entry, signal)]);
         }
+        const okShort = await tryChain(shortSteps, trySource);
+        if (okShort) return okShort;
       }
 
-      // 4) arXiv / PMC / PMID ohne S2-Treffer: DataCite / OpenAlex-Direktabfrage -> Titelsuche
-      if (!entry.doi && entry.arxivId && useCrossrefFallback) {
-        const okDc = await trySource("DataCite", () =>
-          client.lookupDataCiteByDoi(`10.48550/arXiv.${entry.arxivId}`, signal)
-        );
-        if (okDc) return okDc;
-      }
-
-      if (!entry.doi && entry.pmid && useCrossrefFallback) {
-        const okOaPmid = await trySource("OpenAlex (PMID)", () =>
-          client.lookupOpenAlexByPmid(entry.pmid, signal)
-        );
-        if (okOaPmid) return okOaPmid;
-
-        const okPmPmid = await trySource("PubMed (PMID)", () =>
-          client.lookupPubMedByPmid(entry.pmid, signal)
-        );
-        if (okPmPmid) return okPmPmid;
-      }
-
-      if (!entry.doi && (entry.arxivId || entry.pmcId || entry.pmid) && useCrossrefFallback && entry.title) {
-        const okCr = await trySource("Crossref-Titelsuche", () => client.lookupCrossrefByTitle(entry, signal));
-        if (okCr) return okCr;
-
-        const okOa = await trySource("OpenAlex-Titelsuche", () => client.lookupOpenAlexByTitle(entry, signal));
-        if (okOa) return okOa;
-
-        const okPm = await trySource("PubMed-Titelsuche", () => client.lookupPubMedByTitle(entry, signal));
-        if (okPm) return okPm;
+      // 4) arXiv / PMC / PMID ohne S2-Treffer: Direktabfrage -> Titelsuche
+      if (!entry.doi && useCrossrefFallback) {
+        const altIdSteps = [];
+        if (entry.arxivId) {
+          altIdSteps.push(["DataCite", () => client.lookupDataCiteByDoi(`10.48550/arXiv.${entry.arxivId}`, signal)]);
+        }
+        if (entry.pmid) {
+          altIdSteps.push(
+            ["OpenAlex (PMID)", () => client.lookupOpenAlexByPmid(entry.pmid, signal)],
+            ["PubMed (PMID)", () => client.lookupPubMedByPmid(entry.pmid, signal)]
+          );
+        }
+        if ((entry.arxivId || entry.pmcId || entry.pmid) && entry.title) {
+          altIdSteps.push(...buildTitleFallbackSteps(entry, client, signal));
+        }
+        const okAlt = await tryChain(altIdSteps, trySource);
+        if (okAlt) return okAlt;
       }
 
       // 5) Reine Web-/Behördenquelle ohne DOI/arXiv: serverseitiger Web-URL-Check (HTTP 200 + Titelabgleich)
@@ -132,28 +155,7 @@
         if (okWeb) return okWeb;
       }
 
-      const substantive = attempts.find((a) => a.status !== "nicht_gefunden" && a.status !== "fehler");
-      const status = substantive
-        ? substantive.status
-        : attempts.some((a) => a.status === "fehler")
-          ? "fehler"
-          : "nicht_gefunden";
-
-      const webAttempt = attempts.find((a) => a.source === "Web-URL");
-      let detail = attempts.map((a) => a.detail).join(" | ") || "Keine prüfbare ID oder Titel erkannt.";
-      if (entry.url && !entry.doi && !entry.arxivId && webAttempt && webAttempt.status === "fehler") {
-        detail = webAttempt.detail;
-      } else if (entry.url && !entry.doi && !entry.arxivId && status === "nicht_gefunden") {
-        detail = "Web-/Presse-/Behördenquelle ohne DOI (nicht in Fachdatenbanken indexiert) – bitte über den Link manuell prüfen.";
-      }
-
-      return {
-        ok: false,
-        status,
-        detail,
-        source: (substantive && substantive.source) || (attempts[0] && attempts[0].source) || "",
-        foundTitle: (substantive && substantive.foundTitle) || "",
-      };
+      return summarizeFailure(entry, attempts);
     },
 
     async checkEntries(
@@ -181,16 +183,10 @@
       let completed = 0;
       const results = new Array(entries.length);
 
-      const createAbortError = () => {
-        const err = new Error("Aborted");
-        err.name = "AbortError";
-        return err;
-      };
-
       const worker = async () => {
         while (nextIndex < entries.length) {
           if (signal && signal.aborted) {
-            throw createAbortError();
+            throw TextUtils.createAbortError();
           }
           const idx = nextIndex++;
           const entry = entries[idx];

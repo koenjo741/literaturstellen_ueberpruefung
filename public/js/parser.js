@@ -1,14 +1,16 @@
 (function (global) {
   "use strict";
 
+  const { CONFIG } = global.LitChecker;
+
   const PAGE_HEADER_PATTERNS = [
     // Seitennummern & Bruch-Paginierung (z. B. "70/83", "Page 12 of 40", "284")
     "\\b\\d{1,3}\\s*\\/\\s*\\d{1,3}\\s*$",
     "^(?:(?:Page|Seite)\\s+)?\\d{1,4}(?:\\s*(?:of|von|\\/)\\s*\\d{1,4})?$",
     // Kapitel-Kopfzeilen in Dissertationen ("Chapter 6", "Kapitel 4 – Diskussion")
     "^(?:Chapter|Kapitel)\\s+\\d+(?:\\s*[|·–—-]\\s*.{1,60})?$",
-    // Literaturverzeichnis-Überschriften (inkl. mehrstufig wie "7.6 References" / "14. Literature Cited")
-    "^(?:\\d+(?:\\.\\d+)*\\.?\\s+)?(?:Selected\\s+)?(?:References|Reference\\s+List|List\\s+of\\s+References|Literature\\s+Cited|Cited\\s+Literature|Literature|Bibliography|Works\\s+Cited|Literaturverzeichnis|Literaturangaben|Literatur|Quellenverzeichnis|Quellenangaben|Quellen|Bibliographie|Bibliografie)$",
+    // Literaturverzeichnis-Überschriften (Single Source of Truth aus CONFIG)
+    CONFIG.REF_HEADING_PATTERN,
     // Meta-Hinweise & Verlagskopfzeilen (APA, Springer, NEJM, Hogrefe, ZfP, Elsevier)
     "^References marked with \\*",
     "^These references are in PubMed\\.",
@@ -58,6 +60,23 @@
     "covid", "sars", "t", "b", "x", "y", "c", "d", "e", "f", "g", "h", "k", "m", "n", "p", "r",
     "s", "v", "w", "z", "hb", "pd", "il", "cd", "tp", "flt", "idh", "npm", "glp",
   ]);
+
+  const STRIP_FOR_YEAR_PATTERNS = [
+    /https?:\/\/\S+/gi,
+    /\bdoi:\s*\S+/gi,
+    /\b10\.\d{4,9}\/\S+/gi,
+    /\[\s*(?:cited|accessed|retrieved|abgerufen|stand|zitiert|viewed|last\s+accessed)\b[^\]]*\]/gi,
+    /\b(?:cited|accessed|retrieved|abgerufen(?:\s+am)?|last\s+accessed|viewed(?:\s+on)?|zugriff(?:\s+am)?|stand)\s*:?\s*(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?)?(?:[A-Za-zÄÖÜäöüß]{3,12}\.?\s+\d{1,2},?\s+)?(?:19|20)\d{2}(?:\s+[A-Za-zÄÖÜäöüß]{3,12}\.?\s+\d{1,2})?/gi,
+    /\b(?:abgerufen(?:\s+am)?|zugriff(?:\s+am)?|stand)\s*:?\s*\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}\b/gi,
+  ];
+
+  function stripNonPublicationYearTokens(str) {
+    let out = String(str || "");
+    for (const re of STRIP_FOR_YEAR_PATTERNS) {
+      out = out.replace(re, " ");
+    }
+    return out;
+  }
 
   function trimUnbalancedParens(str) {
     let out = str;
@@ -286,24 +305,12 @@
     },
 
     extractYear(rest, remainder, rawTitle) {
-      const stripIds = (s) =>
-        String(s || "")
-          .replace(/https?:\/\/\S+/gi, " ")
-          .replace(/\bdoi:\s*\S+/gi, " ")
-          .replace(/\b10\.\d{4,9}\/\S+/gi, " ")
-          .replace(/\[\s*(?:cited|accessed|retrieved|abgerufen|stand|zitiert|viewed|last\s+accessed)\b[^\]]*\]/gi, " ")
-          .replace(
-            /\b(?:cited|accessed|retrieved|abgerufen(?:\s+am)?|last\s+accessed|viewed(?:\s+on)?|zugriff(?:\s+am)?|stand)\s*:?\s*(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?)?(?:[A-Za-zÄÖÜäöüß]{3,12}\.?\s+\d{1,2},?\s+)?(?:19|20)\d{2}(?:\s+[A-Za-zÄÖÜäöüß]{3,12}\.?\s+\d{1,2})?/gi,
-            " "
-          )
-          .replace(/\b(?:abgerufen(?:\s+am)?|zugriff(?:\s+am)?|stand)\s*:?\s*\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}\b/gi, " ");
-
-      const apaYear = stripIds(rest).match(this.APA_YEAR_RE);
+      const apaYear = stripNonPublicationYearTokens(rest).match(this.APA_YEAR_RE);
       if (apaYear && apaYear.index < rest.length * 0.7) {
         return parseInt(apaYear[1], 10);
       }
 
-      const cleanRem = stripIds(remainder);
+      const cleanRem = stripNonPublicationYearTokens(remainder);
       const semiYear = cleanRem.match(
         /\b((?:19|20)\d{2})(?:\s+(?:[A-ZÄÖÜa-zäöüß]{3,10}\.?(?:\s+\d{1,2})?))?\s*;/
       );
@@ -315,7 +322,7 @@
       const remMatch = cleanRem.match(this.YEAR_RE);
       if (remMatch) return parseInt(remMatch[1], 10);
 
-      for (const segment of [stripIds(rawTitle), stripIds(rest)]) {
+      for (const segment of [stripNonPublicationYearTokens(rawTitle), stripNonPublicationYearTokens(rest)]) {
         const m = segment.match(this.YEAR_RE);
         if (m) return parseInt(m[1], 10);
       }

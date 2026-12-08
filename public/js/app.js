@@ -72,16 +72,21 @@
     dom.btnEditRefs.hidden = false;
   }
 
+  function getVerdictKind(verdict) {
+    if (!verdict.ok) return "warn";
+    return verdict.incomplete ? "incomplete" : "ok";
+  }
+
+  function getSortedResults() {
+    return [...state.results].sort((a, b) => a.entry.num - b.entry.num);
+  }
+
   function updateLiveRefEntry(entry, verdict) {
     const box = state.liveEntryNodes.get(entry.num);
     if (!box) return;
-    const stateClass = !verdict.ok
-      ? "state-warn"
-      : verdict.incomplete
-        ? "state-incomplete"
-        : "state-ok";
-    box.className = `ref-live-entry ${stateClass}`;
-    if (verdict.ok && verdict.incomplete && verdict.incompleteReason) {
+    const kind = getVerdictKind(verdict);
+    box.className = `ref-live-entry state-${kind}`;
+    if (kind === "incomplete" && verdict.incompleteReason) {
       let note = box.querySelector(".ref-live-note");
       if (!note) {
         note = document.createElement("span");
@@ -133,14 +138,69 @@
     dom.progressBarFill.style.width = `${pct}%`;
   }
 
+  function buildDetailItem(entry, verdict) {
+    const kind = getVerdictKind(verdict);
+    const item = document.createElement("div");
+    item.className = `detail-item status-${kind}`;
+
+    const top = document.createElement("div");
+    top.className = "detail-top";
+
+    const numSpan = document.createElement("span");
+    numSpan.className = "ref-num";
+    numSpan.textContent = TextUtils.formatRefNumber(entry.num);
+    top.appendChild(numSpan);
+
+    const statusPill = document.createElement("span");
+    statusPill.className = `pill pill-${kind}`;
+    statusPill.textContent =
+      kind === "warn"
+        ? "Manuell nachprüfen!"
+        : kind === "incomplete"
+          ? `OK, aber unvollständig (${verdict.incompleteReason})`
+          : "OK";
+    top.appendChild(statusPill);
+
+    if (verdict.source) {
+      const srcPill = document.createElement("span");
+      srcPill.className = "pill pill-source";
+      srcPill.textContent = verdict.source;
+      top.appendChild(srcPill);
+    }
+
+    item.appendChild(top);
+
+    const reason = document.createElement("div");
+    reason.className = "detail-reason";
+    reason.textContent = verdict.detail;
+    item.appendChild(reason);
+
+    const rawDiv = document.createElement("div");
+    rawDiv.className = "detail-raw";
+    rawDiv.textContent = entry.raw;
+    item.appendChild(rawDiv);
+
+    const links = document.createElement("div");
+    links.className = "detail-links";
+    if (entry.doi) links.appendChild(createExternalLink(`https://doi.org/${encodeURI(entry.doi)}`, `DOI: ${entry.doi}`));
+    if (entry.arxivId) links.appendChild(createExternalLink(`https://arxiv.org/abs/${encodeURIComponent(entry.arxivId)}`, `arXiv: ${entry.arxivId}`));
+    if (entry.pmid) links.appendChild(createExternalLink(`https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(entry.pmid)}/`, `PubMed: ${entry.pmid}`));
+    if (entry.url && !entry.doi && !entry.arxivId && /^https?:\/\//i.test(entry.url)) {
+      links.appendChild(createExternalLink(entry.url, "Original-Link öffnen"));
+    }
+    const scholarQuery = entry.title || entry.raw.slice(0, 140);
+    links.appendChild(createExternalLink(`https://scholar.google.com/scholar?q=${encodeURIComponent(scholarQuery)}`, "Google Scholar"));
+
+    item.appendChild(links);
+    return item;
+  }
+
   function renderDetails(sortedResults) {
     dom.detailsList.textContent = "";
-    const filtered = sortedResults.filter((r) => {
-      if (state.filter === "ok") return r.verdict.ok && !r.verdict.incomplete;
-      if (state.filter === "incomplete") return r.verdict.ok && Boolean(r.verdict.incomplete);
-      if (state.filter === "warn") return !r.verdict.ok;
-      return true;
-    });
+    const filtered =
+      state.filter === "all"
+        ? sortedResults
+        : sortedResults.filter((r) => getVerdictKind(r.verdict) === state.filter);
 
     if (filtered.length === 0) {
       const empty = document.createElement("div");
@@ -155,74 +215,22 @@
 
     const frag = document.createDocumentFragment();
     for (const { entry, verdict } of filtered) {
-      const isIncomplete = verdict.ok && Boolean(verdict.incomplete);
-      const item = document.createElement("div");
-      item.className = `detail-item ${!verdict.ok ? "status-warn" : isIncomplete ? "status-incomplete" : "status-ok"}`;
-
-      const top = document.createElement("div");
-      top.className = "detail-top";
-
-      const numSpan = document.createElement("span");
-      numSpan.className = "ref-num";
-      numSpan.textContent = TextUtils.formatRefNumber(entry.num);
-      top.appendChild(numSpan);
-
-      const statusPill = document.createElement("span");
-      statusPill.className = `pill ${!verdict.ok ? "pill-warn" : isIncomplete ? "pill-incomplete" : "pill-ok"}`;
-      statusPill.textContent = !verdict.ok
-        ? "Manuell nachprüfen!"
-        : isIncomplete
-          ? `OK, aber unvollständig (${verdict.incompleteReason})`
-          : "OK";
-      top.appendChild(statusPill);
-
-      if (verdict.source) {
-        const srcPill = document.createElement("span");
-        srcPill.className = "pill pill-source";
-        srcPill.textContent = verdict.source;
-        top.appendChild(srcPill);
-      }
-
-      item.appendChild(top);
-
-      const reason = document.createElement("div");
-      reason.className = "detail-reason";
-      reason.textContent = verdict.detail;
-      item.appendChild(reason);
-
-      const rawDiv = document.createElement("div");
-      rawDiv.className = "detail-raw";
-      rawDiv.textContent = entry.raw;
-      item.appendChild(rawDiv);
-
-      const links = document.createElement("div");
-      links.className = "detail-links";
-      if (entry.doi) links.appendChild(createExternalLink(`https://doi.org/${encodeURI(entry.doi)}`, `DOI: ${entry.doi}`));
-      if (entry.arxivId) links.appendChild(createExternalLink(`https://arxiv.org/abs/${encodeURIComponent(entry.arxivId)}`, `arXiv: ${entry.arxivId}`));
-      if (entry.pmid) links.appendChild(createExternalLink(`https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(entry.pmid)}/`, `PubMed: ${entry.pmid}`));
-      if (entry.url && !entry.doi && !entry.arxivId && /^https?:\/\//i.test(entry.url)) {
-        links.appendChild(createExternalLink(entry.url, "Original-Link öffnen"));
-      }
-      const scholarQuery = entry.title || entry.raw.slice(0, 140);
-      links.appendChild(createExternalLink(`https://scholar.google.com/scholar?q=${encodeURIComponent(scholarQuery)}`, "Google Scholar"));
-
-      item.appendChild(links);
-      frag.appendChild(item);
+      frag.appendChild(buildDetailItem(entry, verdict));
     }
-
     dom.detailsList.appendChild(frag);
   }
 
   function renderOutputs(elapsedSec = null) {
-    const sorted = [...state.results].sort((a, b) => a.entry.num - b.entry.num);
-    const okCount = sorted.filter((r) => r.verdict.ok && !r.verdict.incomplete).length;
-    const incompleteCount = sorted.filter((r) => r.verdict.ok && Boolean(r.verdict.incomplete)).length;
-    const warnCount = sorted.length - okCount - incompleteCount;
+    const sorted = getSortedResults();
+    const counts = { ok: 0, incomplete: 0, warn: 0 };
+    for (const r of sorted) {
+      counts[getVerdictKind(r.verdict)]++;
+    }
 
     dom.kpiTotal.textContent = String(sorted.length);
-    dom.kpiOk.textContent = String(okCount);
-    dom.kpiIncomplete.textContent = String(incompleteCount);
-    dom.kpiWarn.textContent = String(warnCount);
+    dom.kpiOk.textContent = String(counts.ok);
+    dom.kpiIncomplete.textContent = String(counts.incomplete);
+    dom.kpiWarn.textContent = String(counts.warn);
     if (elapsedSec !== null) {
       dom.kpiDuration.textContent = `${elapsedSec.toFixed(1)} s`;
     }
@@ -235,16 +243,13 @@
       dom.plainOutput.textContent = "";
       const frag = document.createDocumentFragment();
       sorted.forEach((r, idx) => {
+        const kind = getVerdictKind(r.verdict);
         const span = document.createElement("span");
-        span.className = !r.verdict.ok
-          ? "out-warn"
-          : r.verdict.incomplete
-            ? "out-incomplete"
-            : "out-ok";
+        span.className = `out-${kind}`;
         span.textContent = TextUtils.formatVerdictLine(
           r.entry.num,
           r.verdict.ok,
-          r.verdict.incomplete ? r.verdict.incompleteReason : ""
+          kind === "incomplete" ? r.verdict.incompleteReason : ""
         );
         frag.appendChild(span);
         if (idx < sorted.length - 1) {
@@ -466,8 +471,7 @@
       dom.filterTabs.forEach((t) => t.classList.remove("active"));
       tab.classList.add("active");
       state.filter = tab.dataset.filter;
-      const sorted = [...state.results].sort((a, b) => a.entry.num - b.entry.num);
-      renderDetails(sorted);
+      renderDetails(getSortedResults());
     });
   });
 

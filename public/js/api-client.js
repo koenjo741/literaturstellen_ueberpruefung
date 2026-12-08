@@ -1,7 +1,23 @@
 (function (global) {
   "use strict";
 
-  const { CONFIG, Evaluator } = global.LitChecker;
+  const { CONFIG, TextUtils, Evaluator } = global.LitChecker;
+
+  const BUCKET_GAPS = Object.freeze({
+    crossref: CONFIG.CROSSREF_GAP_MS,
+    datacite: CONFIG.DATACITE_GAP_MS,
+    openalex: CONFIG.OPENALEX_GAP_MS,
+    pubmed: CONFIG.PUBMED_GAP_MS,
+    web: CONFIG.WEB_URL_GAP_MS,
+  });
+
+  function sanitizePubMedToken(value, maxLen) {
+    return String(value || "")
+      .replace(/["[\]():;]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, maxLen);
+  }
 
   class ApiClient {
     constructor({ apiKey = "", fetchImpl = null, onNotice = null, useS2Proxy = null } = {}) {
@@ -26,11 +42,7 @@
           ? CONFIG.S2_GAP_WITH_KEY_MS
           : CONFIG.S2_GAP_NO_KEY_MS;
       }
-      if (bucket === "datacite") return CONFIG.DATACITE_GAP_MS;
-      if (bucket === "openalex") return CONFIG.OPENALEX_GAP_MS;
-      if (bucket === "pubmed") return CONFIG.PUBMED_GAP_MS;
-      if (bucket === "web") return CONFIG.WEB_URL_GAP_MS;
-      return CONFIG.CROSSREF_GAP_MS;
+      return BUCKET_GAPS[bucket] ?? CONFIG.CROSSREF_GAP_MS;
     }
 
     async sleep(ms, signal) {
@@ -42,7 +54,7 @@
         }, ms);
         const onAbort = () => {
           clearTimeout(timer);
-          reject(new DOMException("Aborted", "AbortError"));
+          reject(TextUtils.createAbortError());
         };
         if (signal) {
           if (signal.aborted) {
@@ -271,14 +283,14 @@
       const url = `${CONFIG.OPENALEX_URL}?${params.toString()}`;
       const data = await this.fetchJson(url, { bucket: "openalex", signal });
       const results = data && Array.isArray(data.results) ? data.results : [];
-      const normAuthor = global.LitChecker.TextUtils.normalize(entry.firstAuthor);
+      const normAuthor = TextUtils.normalize(entry.firstAuthor);
       for (const item of results) {
         const cand = Evaluator.candidateFromOpenAlex(item);
         if (!cand) continue;
         if (
           normAuthor.length >= 2 &&
           cand.authors.length > 0 &&
-          global.LitChecker.TextUtils.normalize(cand.authors.join(" ")).includes(normAuthor)
+          TextUtils.normalize(cand.authors.join(" ")).includes(normAuthor)
         ) {
           return cand;
         }
@@ -332,17 +344,12 @@
 
     async lookupPubMedByTitle(entry, signal) {
       if (!entry.title) return null;
-      const cleanTitle = entry.title
-        .replace(/["[\]():;]/g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 220);
+      const cleanTitle = sanitizePubMedToken(entry.title, 220);
       if (!cleanTitle) return null;
 
       const parts = [`${cleanTitle}[Title]`];
-      const hasAuthor = Boolean(entry.firstAuthor && entry.firstAuthor.length >= 2);
-      if (hasAuthor) {
-        const cleanAuthor = entry.firstAuthor.replace(/["[\]():;]/g, "").trim().slice(0, 60);
+      if (entry.firstAuthor && entry.firstAuthor.length >= 2) {
+        const cleanAuthor = sanitizePubMedToken(entry.firstAuthor, 60);
         if (cleanAuthor) parts.push(`${cleanAuthor}[Author]`);
       }
       if (entry.year) {
@@ -361,7 +368,7 @@
 
     async lookupPubMedByShortCitation(entry, signal) {
       if (!entry.firstAuthor || !entry.volume || !entry.firstPage || !entry.year) return null;
-      const cleanAuthor = entry.firstAuthor.replace(/["[\]():;]/g, "").trim().slice(0, 60);
+      const cleanAuthor = sanitizePubMedToken(entry.firstAuthor, 60);
       if (!cleanAuthor) return null;
       const term = `${cleanAuthor}[Author] AND ${entry.volume}[VI] AND ${entry.firstPage}[PG] AND ${entry.year}[DP]`;
       const ids = await this.searchPubMedIds(term, signal);
