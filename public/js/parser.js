@@ -650,7 +650,16 @@
       const extracted = lancet
         ? { ...lancet, isShortCitation: false }
         : this.extractTitle(text, Boolean(doi || arxivId));
-      const { title, rawTitle, remainder, isShortCitation, volume = null, firstPage = null } = extracted;
+      let { title, rawTitle, remainder, isShortCitation, volume = null, firstPage = null } = extracted;
+      if (!volume || !firstPage) {
+        const vanVolPage = text.match(
+          /\b(?:19|20)\d{2}(?:\s+[A-Za-z]{3,9}\.?(?:\s+\d{1,2})?)?\s*;\s*(\d{1,5})(?:\s*\([^)]*\))?\s*:\s*([a-z]*\d+)/i
+        );
+        if (vanVolPage) {
+          volume = vanVolPage[1];
+          firstPage = vanVolPage[2];
+        }
+      }
 
       return {
         num,

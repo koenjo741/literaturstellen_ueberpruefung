@@ -144,22 +144,22 @@
         if (okTitle) return okTitle;
       }
 
-      // 3b) Kurzzitate ohne Titel & ohne DOI (z. B. Nature News & Views: "Autor et al. Journal Vol, Page (Year)")
+      // 3b) Strukturierte Band/Seite-Suche (für Kurzzitate ohne Titel UND als Fallback nach erfolgloser Titelsuche)
       if (
         !entry.s2Id &&
-        entry.isShortCitation &&
         entry.volume &&
         entry.firstPage &&
         entry.year &&
         entry.firstAuthor &&
         useCrossrefFallback
       ) {
+        const labelSuffix = entry.isShortCitation ? "Kurzzitat" : "Band/Seite";
         const shortSteps = [];
         if (typeof client.lookupPubMedByShortCitation === "function") {
-          shortSteps.push(["PubMed (Kurzzitat)", () => client.lookupPubMedByShortCitation(entry, signal)]);
+          shortSteps.push([`PubMed (${labelSuffix})`, () => client.lookupPubMedByShortCitation(entry, signal)]);
         }
         if (typeof client.lookupOpenAlexByShortCitation === "function") {
-          shortSteps.push(["OpenAlex (Kurzzitat)", () => client.lookupOpenAlexByShortCitation(entry, signal)]);
+          shortSteps.push([`OpenAlex (${labelSuffix})`, () => client.lookupOpenAlexByShortCitation(entry, signal)]);
         }
         const okShort = await tryChain(shortSteps, trySource);
         if (okShort) return okShort;

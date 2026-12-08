@@ -13,7 +13,7 @@
 
   function sanitizePubMedToken(value, maxLen) {
     return String(value || "")
-      .replace(/["[\]():;]/g, " ")
+      .replace(/["[\]():;–—\-]/g, " ")
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, maxLen);

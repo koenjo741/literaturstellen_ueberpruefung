@@ -1543,3 +1543,41 @@ test("Verifier falls back to DataCite-Titelsuche for arXiv/NeurIPS papers when S
   assert.equal(v.ok, true);
   assert.equal(v.source, "DataCite-Titelsuche");
 });
+
+test("ReferenceParser extracts Vancouver volume/firstPage and Verifier falls back to PubMed (Band/Seite) for older papers with em-dash/punctuation differences", async () => {
+  const [entry] = ReferenceParser.parse(
+    "44. Boffard KD, Brooks AJ. Pancreatic trauma—injuries to the pancreas and pancreatic duct. European Journal of Surgery 2000;166(1):4-12."
+  );
+  assert.equal(entry.volume, "166");
+  assert.equal(entry.firstPage, "4");
+  assert.equal(entry.year, 2000);
+  assert.equal(entry.firstAuthor, "Boffard");
+
+  const mockFetch = async (url) => {
+    if (url.includes("esearch.fcgi") && url.includes("166%5BVI%5D") && url.includes("4%5BPG%5D")) {
+      return { status: 200, headers: new Map(), json: async () => ({ esearchresult: { idlist: ["10688209"] } }) };
+    }
+    if (url.includes("esummary.fcgi") && url.includes("10688209")) {
+      return {
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          result: {
+            "10688209": {
+              title: "Pancreatic trauma--injuries to the pancreas and pancreatic duct.",
+              pubdate: "2000 Jan",
+              authors: [{ name: "Boffard KD" }, { name: "Brooks AJ" }],
+            },
+          },
+        }),
+      };
+    }
+    return { status: 200, headers: new Map(), json: async () => ({ data: [], message: { items: [] }, results: [], esearchresult: { idlist: [] } }) };
+  };
+
+  const client = new ApiClient({ apiKey: "", fetchImpl: mockFetch, useS2Proxy: false });
+  client.sleep = async () => {};
+  const v = await Verifier.checkEntry(entry, client, { useCrossrefFallback: true });
+  assert.equal(v.ok, true);
+  assert.equal(v.source, "PubMed (Band/Seite)");
+});
